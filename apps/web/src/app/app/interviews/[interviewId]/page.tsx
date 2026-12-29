@@ -9,6 +9,7 @@ import { CommentComposer, CommentItem } from '@/components/collaboration/comment
 import { InterviewDialog } from '@/components/collaboration/interview-dialog';
 import { InterviewStatusBadge } from '@/components/collaboration/interview-status';
 import { ScorecardForm, ScorecardView } from '@/components/collaboration/scorecard';
+import { InterviewGuideCard } from '@/components/copilot/interview-guide-card';
 import { Avatar } from '@/components/recruiting/status';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -204,6 +205,7 @@ export default function InterviewPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-6">
+          <InterviewGuideCard interviewId={i.id} />
           {i.canSubmitScorecard && i.myScorecardDetail?.status !== 'submitted' ? (
             <Card>
               <h2 className="mb-4 text-heading-sm font-semibold">Votre évaluation</h2>

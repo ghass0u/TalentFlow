@@ -37,6 +37,7 @@ const SETTINGS_NAV: NavItem[] = [
   { href: '/app/settings/email-templates', label: 'Modèles d’email', permission: 'email_templates.manage' },
   { href: '/app/settings/automations', label: 'Automatisations', permission: 'automations.manage' },
   { href: '/app/settings/privacy', label: 'Données personnelles', permission: 'privacy.read' },
+  { href: '/app/settings/ai', label: 'Copilot IA', permission: 'ai.audit.read' },
   { href: '/app/settings/audit', label: 'Journal d’audit', permission: 'audit.read' },
 ];
 

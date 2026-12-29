@@ -3,8 +3,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import type { ApplicationCardDto, Page, PipelineDto, StageDto } from '@talentflow/shared';
+import { createContext, useContext, useEffect, useState } from 'react';
+import type { AiCategory, ApplicationCardDto, Page, PipelineDto, StageDto } from '@talentflow/shared';
+import { CategoryBadge } from '@/components/copilot/analysis-panel';
 import { Avatar, STAGE_TONES } from '@/components/recruiting/status';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, EmptyState, Skeleton } from '@/components/ui/feedback';
@@ -22,6 +23,28 @@ export interface PipelineFilters {
 
 const DRAG_TYPE = 'application/x-talentflow-application';
 
+/**
+ * Repères du Copilot sur les cartes (catégorie de traitement, revue en attente).
+ * Le filtre de catégorie met en évidence sans jamais masquer ni réordonner.
+ */
+export interface AiMarkers {
+  applications: Record<string, { category: AiCategory | null; status: string; stale: boolean }>;
+  highlight: AiCategory | null;
+}
+export const AiMarkersContext = createContext<AiMarkers | null>(null);
+
+function AiMarker({ applicationId }: { applicationId: string }) {
+  const ai = useContext(AiMarkersContext);
+  const m = ai?.applications[applicationId];
+  if (!m) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1 text-xs">
+      {m.stale ? <Badge tone="neutral">Analyse périmée</Badge> : m.category && <CategoryBadge category={m.category} />}
+      {m.status === 'ready_for_review' && !m.stale && <Badge tone="neutral">Revue à faire</Badge>}
+    </div>
+  );
+}
+
 function Card({
   card,
   stages,
@@ -35,6 +58,8 @@ function Card({
 }) {
   const [dragging, setDragging] = useState(false);
   const current = stages.find((s) => s.id === card.stageId);
+  const ai = useContext(AiMarkersContext);
+  const highlighted = Boolean(ai?.highlight && !ai.applications[card.id]?.stale && ai.applications[card.id]?.category === ai.highlight);
   return (
     <li
       draggable={canMove}
@@ -46,7 +71,7 @@ function Card({
       onDragEnd={() => setDragging(false)}
       className={clsx(
         'group rounded-md border bg-surface p-3 shadow-sm transition-shadow',
-        dragging ? 'border-brand-600 opacity-60' : 'border-neutral-200 hover:shadow-md',
+        dragging ? 'border-brand-600 opacity-60' : highlighted ? 'border-brand-700 ring-2 ring-brand-200' : 'border-neutral-200 hover:shadow-md',
         canMove && 'cursor-grab active:cursor-grabbing',
       )}
     >
@@ -108,6 +133,7 @@ function Card({
           <dd title={new Date(card.stageEnteredAt).toLocaleString('fr-FR')}>{formatRelative(card.stageEnteredAt)}</dd>
         </div>
       </dl>
+      <AiMarker applicationId={card.id} />
       {card.tags.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1" aria-label="Étiquettes">
           {card.tags.map((t) => (

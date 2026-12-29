@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { protectedTermIn, ROLE_LABELS, type JobDto, type ScorecardCriterion, type ScorecardTemplateDto, type TeamMemberDto } from '@talentflow/shared';
+import { CRITERION_STAGE_LABELS, CRITERION_STAGES, normalizeCriterion, protectedTermIn, ROLE_LABELS, type CriterionStage, type JobDto, type ScorecardCriterion, type ScorecardTemplateDto, type TeamMemberDto } from '@talentflow/shared';
 import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, Skeleton } from '@/components/ui/feedback';
 import { SelectField } from '@/components/ui/field';
@@ -100,7 +100,7 @@ type Draft = Omit<ScorecardCriterion, 'key'> & { key?: string; uid: string };
 
 function ScorecardEditor({ job, template, canEdit }: { job: JobDto; template: ScorecardTemplateDto; canEdit: boolean }) {
   const queryClient = useQueryClient();
-  const [criteria, setCriteria] = useState<Draft[]>(template.criteria.map((c) => ({ ...c, uid: c.key })));
+  const [criteria, setCriteria] = useState<Draft[]>(template.criteria.map((c) => ({ ...normalizeCriterion(c), uid: c.key })));
   const [hide, setHide] = useState(template.hideFeedbackUntilSubmitted);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [saved, setSaved] = useState(false);
@@ -112,7 +112,7 @@ function ScorecardEditor({ job, template, canEdit }: { job: JobDto; template: Sc
       }),
     onSuccess: (t) => {
       queryClient.setQueryData(collabKeys.scorecardTemplate(job.id), t);
-      setCriteria(t.criteria.map((c) => ({ ...c, uid: c.key })));
+      setCriteria(t.criteria.map((c) => ({ ...normalizeCriterion(c), uid: c.key })));
       setErrors({});
       setSaved(true);
     },
@@ -134,12 +134,12 @@ function ScorecardEditor({ job, template, canEdit }: { job: JobDto; template: Sc
     <Card>
       <h2 className="text-heading-sm font-semibold">Grille d’évaluation</h2>
       <p className="mb-4 mt-1 text-sm text-neutral-700">
-        Version {template.version}. Chaque critère porte sur une compétence liée au poste et s’accompagne d’une définition. Les évaluations déjà commencées conservent leur version.
+        Version {template.version}. Chaque critère porte sur une compétence liée au poste et s’accompagne d’une définition. La même grille sert aux évaluations d’entretien et au Copilot IA. Les évaluations déjà commencées conservent leur version.
       </p>
       {errors._form && <Alert>{errors._form[0]}</Alert>}
       <ol className="mt-3 flex flex-col gap-3">
         {criteria.map((c, index) => {
-          const warning = protectedTermIn(`${c.label} ${c.definition}`);
+          const warning = protectedTermIn(`${c.label} ${c.definition} ${c.evidence}`);
           return (
             <li key={c.uid} className="rounded-md border border-neutral-200 p-3">
               <div className="grid gap-3 md:grid-cols-[1fr_auto]">
@@ -173,10 +173,40 @@ function ScorecardEditor({ job, template, canEdit }: { job: JobDto; template: Sc
                     <p className="text-sm text-danger-700">{(errors[`criteria.${index}.label`] ?? errors[`criteria.${index}.definition`])![0]}</p>
                   )}
                   {warning && <p className="text-sm text-warning-800">Ce critère semble porter sur la personne et non sur le poste : il sera refusé.</p>}
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" className="size-4 accent-brand-700" disabled={!canEdit} checked={c.required} onChange={(e) => update(c.uid, { required: e.target.checked })} />
-                    Obligatoire
+                  <label className="text-xs font-medium text-neutral-800" htmlFor={`evidence-${c.uid}`}>
+                    Éléments attendus dans le dossier (facultatif)
                   </label>
+                  <input
+                    id={`evidence-${c.uid}`}
+                    value={c.evidence}
+                    disabled={!canEdit}
+                    maxLength={300}
+                    placeholder="Ex. projets en production, technologies, contexte"
+                    onChange={(e) => update(c.uid, { evidence: e.target.value })}
+                    className="h-9 rounded-md border border-neutral-300 px-3 text-sm focus:border-brand-600 focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" className="size-4 accent-brand-700" disabled={!canEdit} checked={c.required} onChange={(e) => update(c.uid, { required: e.target.checked })} />
+                      Obligatoire
+                    </label>
+                    <label className="flex items-center gap-2 text-sm" htmlFor={`stage-${c.uid}`}>
+                      Évalué
+                      <select
+                        id={`stage-${c.uid}`}
+                        value={c.stage}
+                        disabled={!canEdit}
+                        onChange={(e) => update(c.uid, { stage: e.target.value as CriterionStage })}
+                        className="h-8 rounded-md border border-neutral-300 px-2 text-sm"
+                      >
+                        {CRITERION_STAGES.map((st) => (
+                          <option key={st} value={st}>
+                            {CRITERION_STAGE_LABELS[st]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
                 {canEdit && (
                   <div className="flex gap-1 md:flex-col">
@@ -209,7 +239,7 @@ function ScorecardEditor({ job, template, canEdit }: { job: JobDto; template: Sc
             size="sm"
             className="mt-2"
             disabled={criteria.length >= 12}
-            onClick={() => setCriteria((l) => [...l, { uid: crypto.randomUUID(), label: '', definition: '', required: false }])}
+            onClick={() => setCriteria((l) => [...l, { uid: crypto.randomUUID(), label: '', definition: '', required: false, evidence: '', stage: 'both' }])}
           >
             + Ajouter un critère
           </Button>

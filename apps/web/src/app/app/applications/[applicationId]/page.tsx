@@ -11,6 +11,7 @@ import {
   type ApplicationDetailDto,
   type StageDto,
 } from '@talentflow/shared';
+import { CopilotTab } from '@/components/copilot/copilot-tab';
 import { CommentComposer } from '@/components/collaboration/comments';
 import { EmailDialog } from '@/components/collaboration/email-dialog';
 import { InterviewDialog } from '@/components/collaboration/interview-dialog';
@@ -129,7 +130,7 @@ export default function ApplicationPage() {
   const application = useApplication(applicationId);
   const [planning, setPlanning] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const [tab, setTab] = useState<'activity' | 'feedback'>('activity');
+  const [tab, setTab] = useState<'activity' | 'feedback' | 'copilot'>('activity');
 
   if (application.isPending) {
     return (
@@ -202,6 +203,7 @@ export default function ApplicationPage() {
           [
             ['activity', 'Activité'],
             ['feedback', `Évaluations (${a.scorecards.length})`],
+            ['copilot', 'Copilot IA'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -219,7 +221,9 @@ export default function ApplicationPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-6">
-          {tab === 'activity' ? (
+          {tab === 'copilot' ? (
+            <CopilotTab application={a} />
+          ) : tab === 'activity' ? (
             <>
               {a.permissions.comment && (
                 <Card>

@@ -52,6 +52,17 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 - Automatisations : seules les actions `notify`, `send_email` et `add_tag` sont autorisées. Aucune ne produit d'événement métier, ce qui empêche les boucles. L'unicité est garantie par (règle, événement). La règle est relue à l'exécution : si elle est désactivée ou a changé de version, l'exécution est ignorée. Un candidat dont le traitement est limité (`restricted_at`) n'est jamais ciblé.
 - Graphiques : `components/charts/bar-list.tsx` (série unique, token `chart-1`, tooltip au survol et au focus, vue tableau). Lire le skill dataviz avant d'ajouter un autre type de graphique.
 
+## Copilot IA
+
+- Module `apps/api/src/copilot/`. Le fournisseur est injecté via le token `AI_PROVIDER` (`SimulatedProvider` uniquement). Les modèles autorisés sont dans `APPROVED_MODELS` (`provider.ts`). Changer un prompt, c'est incrémenter sa version.
+- Toute sortie passe par `gateway.ts` avant d'être stockée : schéma strict, refus des champs `score`/`rank`/`decision`…, citations retrouvées dans le texte extrait (sinon « ambigu » et vérification humaine), aucune inférence sur une caractéristique protégée. La catégorie est calculée côté serveur. Le texte envoyé au fournisseur est pseudonymisé (`pseudonymize`).
+- Jamais de score, de rang ni de décision. « Non trouvé » ne veut pas dire « absent ». La couleur d'une catégorie reste neutre : elle décrit l'état du dossier, pas la personne.
+- Une analyse est immuable une fois produite (trigger `freeze_ai_output`). La revue humaine est append-only (`ai_reviews`). Une analyse devient périmée (`staleReasons`) si la version de la grille, les documents ou le modèle changent : on ne la revoit plus, on la relance.
+- L'analyse passe par l'outbox (`ai.screen`) en trois temps : préparation en transaction, appel au fournisseur hors transaction, stockage en transaction. Le texte des documents est extrait par `document.extract` et mis en cache par checksum (`document_texts`).
+- La grille d'évaluation de l'offre est la source unique des critères (éléments attendus `evidence`, étape `stage`). Les anciennes grilles se lisent avec `normalizeCriterion()`.
+- Un brouillon de refus n'existe qu'après un refus décidé dans le pipeline, avec un motif confirmé par une personne. « Compétence non démontrée » exige une évaluation d'entretien sur ce critère. L'approbation et l'envoi sont deux actions distinctes, et l'envoi exige un `Idempotency-Key`.
+- Les événements d'audit sont préfixés `ai.` et portent les versions de modèle, de prompt et de grille, jamais le contenu.
+
 ## UI
 
 - Les tokens sont dans `apps/web/src/app/globals.css` (`@theme`). Pas de couleur hors tokens.

@@ -14,7 +14,8 @@ import {
   type Page,
 } from '@talentflow/shared';
 import { JobTeamTab } from '@/components/collaboration/job-team';
-import { Kanban, type PipelineFilters } from '@/components/recruiting/kanban';
+import { AiPipelineBar } from '@/components/copilot/pipeline-bar';
+import { AiMarkersContext, Kanban, type PipelineFilters } from '@/components/recruiting/kanban';
 import { ApplicationStatusBadge, JobStatusBadge, StageBadge } from '@/components/recruiting/status';
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -419,7 +420,11 @@ export default function JobPage() {
       {tab === 'pipeline' && (
         <>
           {!canMove && <p className="mb-3 text-sm text-neutral-700">Vue en lecture seule : l’équipe recrutement fait avancer les candidatures.</p>}
-          <Kanban jobId={j.id} filters={filters} canMove={canMove && j.status !== 'closed'} />
+          <AiPipelineBar jobId={j.id}>{(markers) => (
+            <AiMarkersContext.Provider value={markers}>
+              <Kanban jobId={j.id} filters={filters} canMove={canMove && j.status !== 'closed'} />
+            </AiMarkersContext.Provider>
+          )}</AiPipelineBar>
         </>
       )}
       {tab === 'list' && <ApplicationsList job={j} filters={filters} statuses={url.lists.status} />}
