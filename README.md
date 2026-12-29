@@ -52,11 +52,11 @@ pnpm dev
 
 ## Tester sans s'inscrire
 
-`pnpm db:seed` crée l'espace de démo **Lumen Studio** (slug `demo`). Il contient 5 offres (ouvertes, brouillon, suspendue, clôturée), 24 candidats répartis dans le pipeline avec leur historique, des CV PDF, des entretiens (passés, à venir, annulé), des évaluations, des commentaires et des emails déjà envoyés. Il crée aussi un compte par rôle :
+`pnpm db:seed` crée l'espace de démo **Lumen Studio** (slug `demo`). Il contient 5 offres (ouvertes, brouillon, suspendue, clôturée), 24 candidats répartis dans le pipeline avec leur historique, des CV PDF, des entretiens (passés, à venir, annulé), des évaluations, des commentaires et des emails déjà envoyés. Côté pilotage et RGPD (Lot 3), il contient une notice publiée (v1), deux règles d'automatisation (une active, un brouillon), des notifications (dont un rappel d'évaluation en retard pour Thomas), deux dossiers en archive, deux profils en vivier, une échéance de conservation à traiter (Bastien Noël), un gel légal (Rayan Michel), une demande d'effacement à traiter (Antoine Blanc) et une demande d'accès déjà traitée (Paul Muller). Il crée aussi un compte par rôle :
 
 | Rôle | Email | Ce qu'il voit |
 |---|---|---|
-| Admin | `admin@demo.test` | Tout, réglages et membres compris |
+| Admin | `admin@demo.test` | Tout, réglages et membres compris. Seul à traiter les demandes RGPD, les échéances, l'archive et le journal d'audit |
 | Recruteur | `recruteur@demo.test` | Toutes les offres et tous les candidats. Peut déplacer, fusionner, planifier des entretiens et écrire aux candidats |
 | Hiring Manager | `manager@demo.test` | Seulement « Développeur·se Full-stack », sans les coordonnées des candidats. A déjà évalué Émilie et Julien |
 | Interviewer | `interviewer@demo.test` | Uniquement ses entretiens : Nicolas demain (brouillon commencé), Julien à évaluer en retard, Émilie déjà évaluée |
@@ -93,6 +93,8 @@ Le pack de marque est dans `docs/brand/` (guide et SVG d'origine). Les fichiers 
 - [x] **Lot 2 : collaboration, entretiens, communication** : EP-06 (équipe d'offre, grille d'évaluation versionnée), EP-07 (planification avec fuseau explicite, conflits, déplacement, annulation, scorecards avec brouillon et masquage anti-ancrage), EP-08 (emails candidats avec modèles et variables, timeline unifiée, commentaires d'équipe et notes privées)
   - Écarts assumés : tout participant à un entretien peut soumettre une évaluation, Recruteur compris. La synchronisation des agendas Google et Microsoft (US-07.2) est reportée au Lot 4 : les participants reçoivent à la place une invitation `.ics` par email, mise à jour ou annulée à chaque changement.
   - Reportés : prise de rendez-vous en libre-service par le candidat, rappels automatiques d'évaluation, mentions @ dans les commentaires
-- [ ] Lot 3 : analytics, automatisations, RGPD (EP-09 à EP-11)
+- [x] **Lot 3 : pilotage, automatisations, conformité** : EP-09 (dashboard avec funnel par cohorte, temps par étape, délais d'embauche et sources, avec un seuil d'échantillon ; export CSV neutralisé et tracé), EP-10 (règles d'automatisation versionnées, rappels d'évaluation, notifications in-app), EP-11 (notice versionnée, information des candidats collectés indirectement, politique de conservation, archive à accès motivé, échéances, gel légal, anonymisation, demandes de droits, journal d'audit)
+  - Écarts assumés : le rôle « Privacy Admin » est porté par l'Admin. À l'échéance, la purge passe par défaut par une tâche de revue (le mode automatique est disponible). Les notifications in-app sont un ajout. Une automatisation ne peut pas envoyer d'email aux étapes « Refusée » ou « Retirée » : les refus restent relus par une personne. Le délai d'embauche se mesure jusqu'au passage à « Embauché », en attendant les offres du Lot 5. Le filtre « équipe » s'appuie sur le département de l'offre. Les tâches planifiées tournent dans l'API (`SCHEDULER=on`).
+  - Reportés : tableaux de bord personnalisables, envoi programmé d'exports, portail candidat pour déposer soi-même une demande de droits
 - [ ] Lot 4 : connecteurs (EP-12)
 - [ ] Lot 5 : offre d'embauche, IA d'assistance (EP-13, EP-14)

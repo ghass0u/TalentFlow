@@ -1,5 +1,6 @@
 'use client';
 
+import { CandidatePrivacyCard } from '@/components/governance/candidate-privacy';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -666,7 +667,10 @@ export default function CandidatePage() {
           </Card>
           <Documents candidate={c} canEdit={canEdit} />
           <Tags candidate={c} canEdit={canEdit} />
-          {c.privacy && (
+          {hasPermission(me, 'privacy.read') ? (
+            <CandidatePrivacyCard candidate={c} canManage={hasPermission(me, 'privacy.manage')} />
+          ) : (
+            c.privacy && (
             <Card>
               <h2 className="mb-3 text-heading-sm font-semibold">Données personnelles</h2>
               <dl className="flex flex-col gap-2 text-sm">
@@ -680,6 +684,7 @@ export default function CandidatePage() {
                 </div>
               </dl>
             </Card>
+            )
           )}
         </aside>
       </div>

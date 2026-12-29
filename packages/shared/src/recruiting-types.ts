@@ -62,6 +62,8 @@ export interface JobDto extends JobSummaryDto {
 
 export interface SourceDto {
   id: string;
+  /** Identifiant stable (conditions d'automatisation, statistiques). */
+  key: string;
   name: string;
   category: string;
 }

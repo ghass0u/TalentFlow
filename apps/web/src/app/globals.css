@@ -34,6 +34,10 @@
   --color-brand-50: #f0f2ff; /* lavande 15 % + blanc : états sélectionnés */
 
   /* Rôles sémantiques */
+  /* Données : une seule série par graphique (brand-600, validé : 3,9:1 sur surface, bande de clarté OK). */
+  --color-chart-1: #717cbe;
+  --color-chart-grid: #e5e7eb;
+
   --color-canvas: #f7f6f2; /* fond d'application (offwhite) */
   --color-primary: #111426; /* actions principales (ink) */
   --color-primary-hover: #2a2f4d; /* encre 82 % + lavande 18 % */

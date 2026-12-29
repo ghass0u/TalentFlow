@@ -230,7 +230,7 @@ export class JobsService {
   async listSources(auth: AuthContext): Promise<SourceDto[]> {
     return this.db.withTenant(auth.tenantId, async (tx) =>
       tx
-        .select({ id: sources.id, name: sources.name, category: sources.category })
+        .select({ id: sources.id, key: sources.key, name: sources.name, category: sources.category })
         .from(sources)
         .where(eq(sources.isActive, true))
         .orderBy(asc(sources.name)),

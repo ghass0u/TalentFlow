@@ -41,6 +41,17 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 - Emails candidats : la ligne `communications` est créée en `queued` dans la transaction, puis l'outbox (`email.candidate_message`) l'envoie et la passe en `sent` ou `failed`. Ne jamais afficher « envoyé » avant ce retour. L'envoi exige un en-tête `Idempotency-Key`.
 - `interview_events` et `scorecard_events` sont append-only et alimentent la timeline (`ApplicationsService.timeline`), avec l'historique d'étapes, les commentaires et les communications.
 
+## Pilotage et conformité (Lot 3)
+
+- Module `apps/api/src/governance/`. Les handlers d'outbox s'enregistrent avec `OutboxProcessor.register(prefix, fn)` dans `onModuleInit` (`event.` pour les automatisations, `automation.execute`, `export.generate`, `storage.delete`). Un handler qui ouvre sa propre transaction (`db.withTenant`) doit rester idempotent, car le message peut être rejoué.
+- Les tâches planifiées (rappels, nettoyage des exports, conservation quotidienne) passent par `SchedulerService`, sous verrou consultatif (`db.withAdvisoryLock`). Elles sont désactivées en test (`SCHEDULER=off`) : on y appelle directement `RemindersService.run(now)` ou `POST /v1/privacy/retention/run`.
+- Archivage : `applications.archived_at` et `candidates.archived_at` sortent les dossiers des scopes habituels (`candidateScope`, `getApplication`, `interviewScope`, pipeline). Toute nouvelle requête de liste doit les exclure. L'archive se consulte uniquement via `/v1/privacy/archive/:id/open`, avec un motif audité.
+- L'anonymisation passe uniquement par `AnonymizationService.anonymize(tx, …)`. Elle est bloquée par un gel légal. Elle utilise `SET LOCAL talentflow.erasure = 'on'` pour vider les textes libres des journaux append-only : UPDATE seulement, jamais DELETE, et jamais sur `audit_events`.
+- Analytics : uniquement des agrégats. Pas de mesure par personne ni de classement. Les taux sont masqués sous `ANALYTICS_MIN_SAMPLE`. Les définitions sont versionnées (`KPI_DEFINITIONS_VERSION`) : en changer une implique d'incrémenter la version.
+- Export CSV : toujours via `csvCell()` (neutralisation des formules, séparateur `;`, BOM UTF-8). Coordonnées sur option seulement, fichier réservé à son demandeur et expiré au bout d'une heure.
+- Automatisations : seules les actions `notify`, `send_email` et `add_tag` sont autorisées. Aucune ne produit d'événement métier, ce qui empêche les boucles. L'unicité est garantie par (règle, événement). La règle est relue à l'exécution : si elle est désactivée ou a changé de version, l'exécution est ignorée. Un candidat dont le traitement est limité (`restricted_at`) n'est jamais ciblé.
+- Graphiques : `components/charts/bar-list.tsx` (série unique, token `chart-1`, tooltip au survol et au focus, vue tableau). Lire le skill dataviz avant d'ajouter un autre type de graphique.
+
 ## UI
 
 - Les tokens sont dans `apps/web/src/app/globals.css` (`@theme`). Pas de couleur hors tokens.

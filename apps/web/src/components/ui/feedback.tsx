@@ -33,7 +33,8 @@ export function Alert({ tone = 'danger', title, children }: { tone?: Tone; title
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <section className={clsx('rounded-lg border border-neutral-200 bg-surface p-6 shadow-sm', className)}>
+    // Padding par défaut, sauf si l'appelant en fixe un (ex. « p-0 » pour une liste pleine largeur).
+    <section className={clsx('rounded-lg border border-neutral-200 bg-surface shadow-sm', !/(^|\s)p-\d/.test(className ?? '') && 'p-6', className)}>
       {children}
     </section>
   );

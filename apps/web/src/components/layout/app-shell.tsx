@@ -9,6 +9,7 @@ import { ROLE_LABELS, type MeDto, type Permission } from '@talentflow/shared';
 import { Button } from '@/components/ui/button';
 import { Alert, Skeleton } from '@/components/ui/feedback';
 import { api, ApiError } from '@/lib/api';
+import { useNotifications } from '@/lib/governance';
 import { useMe } from '@/lib/session';
 import { Logo } from './logo';
 
@@ -26,14 +27,29 @@ const NAV: NavItem[] = [
   { href: '/app/jobs', label: 'Offres', permission: 'jobs.read' },
   { href: '/app/candidates', label: 'Candidats', permission: 'candidates.read' },
   { href: '/app/interviews', label: 'Entretiens', permission: 'interviews.read' },
-  { href: '/app/analytics', label: 'Analytics', upcoming: 'Lot 3' },
+  { href: '/app/analytics', label: 'Analytics', permission: 'analytics.read' },
+  { href: '/app/notifications', label: 'Notifications' },
 ];
 
 const SETTINGS_NAV: NavItem[] = [
   { href: '/app/settings/organization', label: 'Organisation' },
   { href: '/app/settings/members', label: 'Membres', permission: 'members.read' },
   { href: '/app/settings/email-templates', label: 'Modèles d’email', permission: 'email_templates.manage' },
+  { href: '/app/settings/automations', label: 'Automatisations', permission: 'automations.manage' },
+  { href: '/app/settings/privacy', label: 'Données personnelles', permission: 'privacy.read' },
+  { href: '/app/settings/audit', label: 'Journal d’audit', permission: 'audit.read' },
 ];
+
+function UnreadCount() {
+  const { data } = useNotifications();
+  if (!data?.unread) return null;
+  return (
+    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-lavender px-1.5 text-xs font-semibold text-ink">
+      {data.unread > 99 ? '99+' : data.unread}
+      <span className="sr-only"> non lue(s)</span>
+    </span>
+  );
+}
 
 function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   if (item.upcoming) {
@@ -60,6 +76,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
       )}
     >
       {item.label}
+      {item.href === '/app/notifications' && <UnreadCount />}
     </Link>
   );
 }
