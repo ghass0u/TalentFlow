@@ -1,0 +1,66 @@
+import { Global, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuditService } from './audit/audit.service';
+import { AuthController, MeController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { PermissionGuard, SessionGuard } from './auth/guards';
+import { SessionService } from './auth/session.service';
+import { CsrfGuard } from './common/csrf.guard';
+import { GlobalExceptionFilter } from './common/errors';
+import { APP_CONFIG, loadConfig, type AppConfig } from './config/config';
+import { DbService } from './db/db.service';
+import { HealthController } from './health/health.controller';
+import { MailerService } from './outbox/mailer.service';
+import { OutboxProcessor } from './outbox/outbox.processor';
+import { OutboxService } from './outbox/outbox.service';
+import { InvitationsController } from './workspace/invitations.controller';
+import { InvitationsService } from './workspace/invitations.service';
+import { MembersController } from './workspace/members.controller';
+import { MembersService } from './workspace/members.service';
+import { TenantController } from './workspace/tenant.controller';
+
+/** Socle partagé : configuration, base, audit, outbox, sessions. */
+@Global()
+@Module({
+  providers: [
+    { provide: APP_CONFIG, useFactory: () => loadConfig() },
+    DbService,
+    AuditService,
+    OutboxService,
+    MailerService,
+    OutboxProcessor,
+    SessionService,
+  ],
+  exports: [APP_CONFIG, DbService, AuditService, OutboxService, MailerService, OutboxProcessor, SessionService],
+})
+class CoreModule {}
+
+@Module({
+  imports: [
+    CoreModule,
+    ThrottlerModule.forRootAsync({
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => [{ name: 'auth', ttl: 60_000, limit: config.AUTH_RATE_LIMIT_PER_MINUTE }],
+    }),
+  ],
+  controllers: [
+    HealthController,
+    AuthController,
+    MeController,
+    TenantController,
+    MembersController,
+    InvitationsController,
+  ],
+  providers: [
+    AuthService,
+    MembersService,
+    InvitationsService,
+    { provide: APP_FILTER, useClass: GlobalExceptionFilter },
+    // Ordre d'exécution : CSRF → session → permission.
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: SessionGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
+  ],
+})
+export class AppModule {}

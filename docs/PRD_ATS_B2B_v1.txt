@@ -1,0 +1,1307 @@
+PRD - SaaS B2B Talent Acquisition Management (ATS)
+Version : 1.0 Date : 29 décembre 2026 Statut : Base de cadrage produit — prête pour discovery, conception UX/UI et découpage delivery Marché initial : France / Union européenne Cible retenue : Startups et PME de 50 à 500 collaborateurs, avec une équipe RH / Talent Acquisition de 1 à 10 personnes Utilisateurs secondaires : Hiring Managers et Interviewers Modèle : SaaS B2B multi-tenant, abonnement par organisation et paliers d’utilisateurs / volume d’offres
+Décisions de cadrage. Le brief ne précisait ni segment ni stack définitive. Ce PRD retient les startups et PME de 50 à 500 salariés, avec recrutement interne récurrent. Le produit est conçu pour la France et l’UE dès la V1. Les cabinets de recrutement multi-clients, les workflows avancés d’intérim, la paie et le SIRH complet sont hors périmètre initial. La stack proposée ci-dessous est une recommandation d’architecture, pas une contrainte irréversible.
+
+Sommaire
+Résumé exécutif
+1. Vision produit & architecture fonctionnelle
+2. Rôles & permissions (RBAC)
+3. Design System & guidelines UI/UX
+4. Roadmap Agile - Epics & User Stories
+5. Modèle de données & exigences non fonctionnelles
+Sources de référence et annexes
+Résumé exécutif
+Construire un ATS moderne qui devient le point de vérité du recrutement : les équipes créent une offre, attirent ou enregistrent des candidats, pilotent chaque candidature dans un pipeline configurable, collaborent sur les évaluations, planifient les entretiens, communiquent avec les candidats et mesurent leurs résultats depuis un même espace.
+La V1 doit être excellente sur le workflow essentiel : créer une offre → publier / collecter les candidatures → qualifier → faire avancer dans le pipeline → évaluer → planifier → décider → préparer l’offre → clôturer et conserver les données selon une politique définie. La différenciation repose sur une UX rapide, une collaboration sans friction, des règles de confidentialité compréhensibles et des métriques utilisables sans équipe data.
+Hypothèses à valider en discovery
+Sujet
+Hypothèse de départ
+Validation attendue
+Segment
+Entreprises de 50–500 personnes, 1–10 recruteurs / RH
+8–12 entretiens avec responsables TA et Hiring Managers
+Volume
+10–100 recrutements ouverts / an
+Distribution réelle par taille d’entreprise
+Pain principal
+Perte de contexte entre email, tableurs, calendrier et managers
+Cartographie du processus actuel et mesure du temps administratif
+Acheteur
+Head of People / DRH / dirigeant PME
+Entretiens acheteur + utilisateur
+Déploiement
+Self-service pour PME, accompagnement léger
+Test d’onboarding sans intervention technique
+Prix
+Par palier d’utilisateurs actifs et/ou offres actives
+Test de disposition à payer ; ne pas figer le pricing dans le produit
+Système maître
+L’ATS est maître du pipeline et de l’historique de candidature
+Identifier les éventuels SIRH / HRIS déjà en place
+0. Glossaire et conventions
+Terme
+Définition
+ATS
+Applicant Tracking System : système de suivi des candidatures.
+TA
+Talent Acquisition / équipe recrutement.
+Hiring Manager (HM)
+Manager responsable du besoin et de la décision de recrutement.
+Interviewer
+Collaborateur participant à un entretien et déposant une évaluation.
+Candidate
+Profil personne unique dans la base de l’organisation.
+Application
+Candidature d’une personne à une offre précise. Un candidat peut avoir plusieurs candidatures.
+Job / Offre
+Poste ouvert au recrutement, avec requisition, description, équipe et pipeline associé.
+Pipeline stage
+Étape du processus de sélection associée à une candidature.
+Scorecard
+Grille structurée d’évaluation d’un entretien ou d’une compétence liée au poste.
+Tenant
+Organisation cliente isolée logiquement dans le SaaS.
+DSR
+Data Subject Request : demande d’exercice d’un droit RGPD par une personne concernée.
+V1 / MVP
+Périmètre minimum commercialisable défini dans ce PRD.
+V2
+Améliorations après validation de l’usage et de l’adoption de la V1.
+Conventions de backlog : MoSCoW = Must / Should / Could. Estimation en story points Fibonacci (1, 2, 3, 5, 8, 13), relative à une équipe pluridisciplinaire. Les estimations sont des hypothèses initiales à recalibrer pendant le refinement. « Given / When / Then » désigne les critères d’acceptation testables.
+
+1. Vision produit & architecture fonctionnelle
+1.1 Vision et proposition de valeur
+Vision : permettre à une équipe de recrutement de piloter chaque recrutement de façon lisible, collaborative et conforme, sans multiplier les outils ni perdre l’historique des décisions.
+Proposition de valeur :
+	•	Pour le recruteur : moins de saisie et de relances manuelles, une vue fiable du pipeline et un accès rapide au contexte candidat.
+	•	Pour le Hiring Manager : un espace simple pour valider un besoin, consulter les profils autorisés, donner un feedback structuré et décider sans naviguer dans des emails.
+	•	Pour l’interviewer : son planning, le contexte strictement nécessaire et une scorecard courte à remplir après l’entretien.
+	•	Pour l’entreprise : visibilité sur les délais, la provenance des candidats, les conversions par étape et la qualité opérationnelle du processus.
+	•	Pour le candidat : un parcours de candidature clair, des messages cohérents et une meilleure maîtrise de ses données personnelles.
+Principes produit non négociables
+	•	Une personne, plusieurs candidatures : le profil candidat est distinct de la candidature à une offre.
+	•	L’historique est explicable : chaque changement de statut, décision importante ou action sensible est daté et attribué à un acteur.
+	•	La collaboration est ciblée : un Hiring Manager ou Interviewer ne voit que les offres et informations nécessaires à sa mission.
+	•	Pas de décision automatisée opaque : aucune candidature ne peut être rejetée automatiquement par un score ou une IA.
+	•	La confidentialité est conçue dans le workflow : durée de conservation, information candidat, droits et archivage ne sont pas un écran ajouté après coup.
+	•	Le pipeline est configurable mais gouverné : les étapes peuvent varier par modèle de recrutement, mais les transitions et indicateurs restent cohérents.
+	•	Les interactions fréquentes sont rapides : recherche, changement d’étape, feedback et planification doivent être accessibles en quelques actions.
+1.2 Parcours utilisateur End-to-End
+Étape
+Acteur principal
+Action / expérience attendue
+Donnée ou résultat produit
+1. Préparer le besoin
+Hiring Manager + Recruteur
+Définir le poste, le niveau, la localisation, le type de contrat, les critères et les membres de l’équipe
+Requisition / Job en brouillon
+2. Valider et publier
+Hiring Manager / Recruteur
+Validation du besoin, publication sur la page carrière et partage du lien
+Offre publiée, URL publique, source de diffusion
+3. Collecter
+Candidat / Recruteur
+Formulaire court, dépôt de CV, source externe ou ajout manuel
+Candidate + Application reliées, notice d’information présentée
+4. Dédupliquer et qualifier
+Recruteur
+Vérifier les doublons, consulter le CV et les informations, ajouter tags et note structurée
+Profil candidat consolidé, candidature qualifiée
+5. Piloter le pipeline
+Recruteur
+Déplacer une candidature, sélectionner un motif de rejet, déclencher une action / tâche
+Historique d’étapes et temps passé par étape
+6. Collaborer
+Recruteur + HM
+Partager un dossier autorisé, demander un avis, recueillir feedback et décision
+Commentaires, scorecards, décision et audit
+7. Organiser l’entretien
+Recruteur / Interviewer
+Trouver un créneau, inviter les participants, envoyer les détails
+Interview, événement calendrier, notifications
+8. Décider
+Équipe de recrutement
+Comparer les retours, décider de poursuivre, rejeter ou préparer une offre
+Décision documentée et motif si applicable
+9. Faire l’offre
+Recruteur + HM
+Saisir rémunération et conditions, générer ou joindre un document, suivre acceptation
+Offer et statut de l’offre
+10. Clôturer et mesurer
+Recruteur / Admin
+Clôturer le poste, notifier les candidats, archiver / supprimer selon la politique
+Job fermé, indicateurs, règles de conservation déclenchées
+Parcours de navigation principal
+	•	Vue d’ensemble : tâches en retard, recrutements actifs, entretiens à venir, alertes.
+	•	Offres : liste, filtres, création, publication, détails.
+	•	Pipeline : vue Kanban et vue liste par offre.
+	•	Candidats : base CRM, recherche globale, tags, historique.
+	•	Calendrier : entretiens, disponibilités et synchronisations.
+	•	Analytics : funnel, délais, sources et charge des recrutements.
+	•	Paramètres : organisation, utilisateurs, rôles, modèles, intégrations, confidentialité et facturation.
+1.3 Modules fonctionnels — inventaire V1 / V2
+Module
+Fonctionnalités V1 (MVP)
+Évolutions V2
+Gestion des offres
+Création / édition, brouillon / ouverte / suspendue / clôturée, champs structurés, équipe de recrutement, page publique simple, formulaire candidat, URL partageable, modèles d’offre, validation simple
+Multi-marque / multi-site, approbations multi-niveaux, diffusion multi-jobboards via partenaires, gestion de requisitions budgétaires
+Pipeline / Kanban
+Pipeline par offre ou modèle, étapes configurables, déplacement carte, règles de transition, historique, vue liste, filtres et compteur par étape
+Automatisations conditionnelles avancées, sous-étapes, SLA, gestion de plusieurs pipelines parallèles, drag-and-drop optimisé grand volume
+Base candidats / CRM
+Profil unique par tenant, CV / pièces jointes, coordonnées, liens professionnels saisis manuellement, tags, notes, sources, recherche, détection de doublons, fusion contrôlée
+Parsing multilingue amélioré, viviers segmentés, campagnes de nurturing, enrichissement tiers sous base légale et conditions contractuelles adaptées
+Collaboration & feedback
+Commentaires internes, mentions, assignation HM, scorecard configurable par offre, demandes d’avis, visibilité par rôle, décision documentée
+Calibration, comparaison structurée, kits d’entretien, feedback 360, approbation par comité
+Planification d’entretiens
+Création manuelle, participants, durée, fuseau, lieu / lien visio, invitations calendrier Google / Microsoft selon autorisation, rappel, statut et annulation
+Self-scheduling candidat, recherche de créneaux multi-interviewers, salles et visio natives, boucle de replanification
+Analytics & reporting
+Dashboard de base, funnel par offre, time-to-hire, time-in-stage, source, volume, export CSV, filtres période / équipe
+Cohortes, SLA et prévisions, dashboards personnalisés, benchmarks anonymisés avec opt-in, exploration BI
+Automatisations / IA
+Automatisations déterministes : accusé réception, tâches, rappels, notifications et email selon déclencheur / délai ; aucune notation IA du candidat
+Assistant de rédaction d’offre / email, aide à la synthèse factuelle, copilote de reporting et automatisations avancées ; toute fonction touchant au tri ou à la sélection est soumise à une analyse réglementaire dédiée et désactivée par défaut
+Paramètres & droits
+Multi-tenant, invitations, 4 rôles prédéfinis, permissions scoping, modèles, paramètres organisation, audit log, politique de conservation et notice candidat
+SSO SAML / SCIM, rôles personnalisés, champs et politiques avancés, gestion multi-entités
+Communication
+Templates email, envoi depuis l’ATS via fournisseur, historique des échanges, variables contrôlées
+Boîte de réception partagée, conversations omnicanales, SMS via fournisseur approuvé
+Intégrations
+Email transactionnel, Google Calendar et Microsoft 365 Calendar en OAuth à périmètre minimal, export / import CSV, notifications Slack basiques sans données sensibles
+LinkedIn Talent Solutions sous réserve d’approbation partenaire, HRIS, signature électronique, job boards et API publique complète
+Offre & décision
+Statut d’offre, rémunération et conditions avec permissions, document joint / généré à partir d’un modèle simple
+Signature électronique, approbation rémunération avancée, intégration SIRH / paie, e-signature
+1.4 Objectifs, métriques et instrumentation
+North Star Metric proposée : nombre de candidatures actives disposant d’une prochaine action explicite et d’un responsable, rapporté au nombre total de candidatures actives. Elle mesure la maîtrise opérationnelle du pipeline, pas la qualité d’un candidat.
+KPI
+Définition calculable
+Événements / champs nécessaires
+Cible initiale à tester
+Time-to-hire
+Date d’acceptation de l’offre − date d’ouverture du poste (définition configurable ; afficher la définition)
+job.opened_at, offer.accepted_at
+Réduire de 15 % après 3 mois d’usage, à confirmer par baseline
+Time-to-fill
+Date d’acceptation − date de publication du poste
+job.published_at, offer.accepted_at
+Mesurer par équipe et fonction
+Time-in-stage
+Temps entre entrée et sortie d’une étape, médiane et P75
+application_stage_history
+Identifier les étapes bloquantes
+Conversion par étape
+Applications entrées à l’étape N qui atteignent N+1 / applications entrées à N
+stage transition events
+Comparaison par offre, pas classement d’individus
+Source effectiveness
+Candidatures qualifiées / candidatures par source ; embauches par source
+application.source_id, outcome
+Évaluer les canaux, avec seuil de volume
+Feedback completion
+Scorecards soumises avant échéance / scorecards attendues
+scorecard.status, due_at, submitted_at
+≥ 85 %
+Adoption hebdomadaire
+Membres actifs / membres invités
+user activity
+≥ 70 % sur l’équipe RH après 8 semaines
+Candidate response SLA
+Temps entre changement d’étape / message et envoi de l’information prévue
+application events, communication.sent_at
+Baseline puis SLA configuré par entreprise
+Product performance
+p95 par API et vues critiques
+traces APM
+Respect des NFR §5.4
+Règles de mesure : définir explicitement les dénominateurs ; ne pas mélanger candidature et candidat ; exclure les tests et données de démonstration ; afficher « données insuffisantes » en dessous d’un seuil de volume configurable ; horodater en UTC puis afficher selon le fuseau de l’utilisateur.
+1.5 Périmètre exclu de la V1
+	•	ATS pour agences avec séparation de données par client final, facturation de missions et portails clients.
+	•	Gestion de la paie, onboarding collaborateur post-signature, gestion des congés et dossier RH.
+	•	Tests psychométriques, reconnaissance faciale / émotionnelle, analyse de personnalité, scoring de CV par IA, classement automatique ou rejet automatique.
+	•	Scraping de profils ou collecte automatisée non autorisée depuis des réseaux sociaux / plateformes d’emploi.
+	•	Marketplace de job boards dont les contrats / accès API ne sont pas obtenus.
+	•	Workflow d’entretien vidéo enregistré par défaut.
+1.6 Architecture technique proposée
+Couche
+Choix recommandé
+Raison / contrainte
+Frontend
+Next.js + React + TypeScript
+Application web responsive, routing, rendu public des offres, composants réutilisables
+UI
+Design system interne, Radix UI ou équivalent accessible, Tailwind CSS
+Cohérence, accélération, contrôle des états et accessibilité
+Backend
+Node.js + NestJS + TypeScript (API REST versionnée)
+Modules métier et contrats explicites ; architecture testable
+Données
+PostgreSQL managé
+Transactions, intégrité référentielle, recherche full-text initiale, row-level security possible
+Cache / jobs
+Redis + BullMQ ou service de queue managé
+Emails, rappels, imports, synchronisation calendrier et traitements différés
+Fichiers
+Stockage objet compatible S3 en région UE
+CV et documents isolés, liens signés temporaires, chiffrement et antivirus
+Authentification
+OIDC, sessions sécurisées, MFA obligatoire pour Admin
+Auth éprouvée, support futur SSO
+Recherche
+PostgreSQL FTS + trigram au MVP ; moteur dédié si volumes / pertinence l’exigent
+Éviter d’introduire une dépendance prématurée
+Observabilité
+OpenTelemetry, logs structurés, métriques, traces, alerting
+Diagnostiquer les lenteurs et erreurs d’intégration
+Déploiement
+Conteneurs, CI/CD, environnements dev / staging / prod, infrastructure as code
+Répétabilité, rollback et audit des changements
+Principes d’architecture
+	•	Monolithe modulaire au départ, pas de microservices prématurés. Séparer les domaines métier par modules et interfaces ; extraire un service seulement en cas de besoin mesuré.
+	•	Multi-tenancy stricte : tenant_id obligatoire sur toutes les entités métier ; isolation contrôlée au niveau applicatif et au niveau PostgreSQL (RLS) ; tests automatiques inter-tenant.
+	•	API REST versionnée : pagination par curseur pour listes volumineuses, validation de schéma côté serveur, idempotency key sur les commandes sensibles.
+	•	Événements métier : ApplicationStageChanged, InterviewScheduled, FeedbackSubmitted, OfferAccepted, CandidateErasureRequested. Utiliser un outbox transactionnel pour ne pas perdre de notifications.
+	•	Fichiers séparés des données : métadonnées en base ; contenu en stockage objet ; URL signée courte ; contrôle de type réel, taille et antivirus.
+	•	Journalisation immuable des actions sensibles : pas de modification ni suppression ordinaire des événements d’audit ; accès restreint et durée propre.
+	•	Internationalisation dès le départ : langue UI, langue des templates, devise, format date/heure, fuseau IANA ; V1 français et anglais recommandés.
+
+2. Rôles & permissions (RBAC)
+2.1 Modèle de contrôle d’accès
+Le produit utilise un RBAC enrichi de règles de portée (ABAC / scopes). Le rôle ne suffit pas : une action est autorisée seulement si le membre possède le droit et si l’objet appartient au tenant et à son périmètre de visibilité.
+Scopes V1 :
+	•	TENANT : toutes les offres / données du tenant autorisées par le rôle.
+	•	ASSIGNED_JOBS : offres sur lesquelles le membre est Hiring Manager ou collaborateur.
+	•	ASSIGNED_INTERVIEWS : entretiens auxquels l’interviewer est assigné.
+	•	OWN_ACTIVITY : commentaires, tâches et événements créés par l’utilisateur, sous réserve d’accès au dossier.
+2.2 Matrice RBAC
+Légende : C = créer ; R = lire ; U = modifier ; D = supprimer / archiver ; A = administrer. « Limité » signifie accès uniquement au scope associé. La suppression physique de données candidat n’est jamais une action métier courante ; elle passe par le workflow Privacy Admin.
+Ressource / action
+Admin
+Recruteur / TA Manager
+Hiring Manager
+Interviewer
+Organisation / abonnement / paramètres
+A
+R limité
+—
+—
+Inviter / désactiver des membres
+A
+C/R si habilité
+—
+—
+Attribuer rôles / permissions
+A
+—
+—
+—
+Créer / modifier une offre
+CRUD
+CRUD
+CRU*
+—
+Publier / suspendre / clôturer une offre
+A
+CRU
+Validation / demande*
+—
+Voir les offres
+R
+R
+R*
+—
+Voir un profil candidat
+R*
+CRUD
+R*
+R**
+Créer / modifier une candidature
+—
+CRUD
+R*
+—
+Changer une étape de pipeline
+—
+U
+Demande*
+—
+Fusionner deux profils candidats
+—
+U
+—
+—
+Voir les notes privées TA
+R*
+CRUD
+—
+—
+Commentaires d’équipe
+R*
+CRUD
+CRUD*
+CRUD**
+Remplir une scorecard
+R*
+R
+CRUD*
+CRUD**
+Voir le feedback d’autres évaluateurs
+R*
+R
+R*
+R** après soumission
+Planifier / annuler un entretien
+A/R
+CRUD
+Demande*
+R**
+Gérer templates email / envoyer email candidat
+A
+CRUD
+Demande*
+—
+Dashboard analytics
+R
+R
+R*
+—
+Exporter les données
+A (journalisé)
+R/U (journalisé)
+—
+—
+Configurer automatisations
+A
+CRU si habilité
+—
+—
+Gérer les intégrations
+A
+CRU sur son compte*
+Calendrier personnel
+Calendrier personnel
+Rétention / demandes RGPD
+A / Privacy Admin
+R statut / exécution assistée
+—
+—
+Consulter audit log
+A
+R filtré*
+R sur offres assignées*
+R sur entretien assigné**
+Codes : A = administration ; CRUD = créer, lire, modifier, supprimer / archiver selon workflow ; CRU = créer, lire, modifier ; R = lecture ; U = modification ; — = aucun accès. * = scope des offres assignées ou permission spécifique ; ** = scope des entretiens assignés et données minimales nécessaires. La suppression physique des données candidat passe toujours par le workflow Privacy Admin, pas par l’action métier standard.
+2.3 Règles d’autorisation testables
+	•	Un utilisateur ne peut jamais accéder à une ressource d’un autre tenant, même avec un identifiant valide connu.
+	•	Un Interviewer ne peut consulter que les champs nécessaires à l’entretien : nom, expérience pertinente, CV si autorisé, offre, consignes et scorecard. Les informations de rémunération, notes privées RH et autres candidatures ne sont pas visibles.
+	•	Un Hiring Manager ne peut voir que les offres auxquelles il est associé ; les données personnelles non nécessaires restent masquées.
+	•	Les actions d’export, fusion, modification des droits, suppression et consultation d’archives probatoires sont journalisées.
+	•	Toute désactivation de membre révoque ses sessions et tokens dans un délai maximal de 5 minutes ; les contenus qu’il a créés restent attribués à son identité historique.
+	•	Les permissions sont appliquées côté serveur ; masquer un bouton dans l’interface ne constitue pas un contrôle d’accès.
+
+3. Design System & guidelines UI/UX
+3.1 Direction artistique
+Positionnement visuel : SaaS B2B professionnel, calme, éditorial et fonctionnel. La densité d’information doit rester lisible. Privilégier des surfaces claires, une hiérarchie typographique nette, un accent indigo réservé aux actions et une couleur de statut toujours accompagnée d’un libellé.
+Ton UX : direct, humain, neutre et non jugeant. Employer « candidature », « profil », « étape », « feedback » et « décision » plutôt que des formulations qui réduisent une personne à une note. Éviter les labels de type « mauvais fit » ou « faible potentiel ».
+Principes de layout : - Desktop-first pour le travail intensif (1440 px de référence), responsive jusqu’à 768 px ; usage mobile prioritaire pour notifications, consultation et feedback. - Navigation latérale stable ; barre supérieure avec recherche globale et actions ; contenu organisé en panneaux et vues tabulaires. - Largeur max des formulaires : 720 px ; largeur utile pipeline : 1100 px minimum ; détail candidat avec panneau latéral ou page dédiée. - Hiérarchie : titre de page → contexte / état → action principale → contenu → métadonnées. - Pas de couleur seule pour exprimer une étape, une erreur, une priorité ou un résultat.
+3.2 Tokens de design
+Couleurs
+Token
+HEX
+Usage
+color.brand.900
+#312E81
+Accent foncé / états actifs
+color.brand.800
+#3730A3
+Couleur primaire profonde
+color.brand.700
+#4338CA
+Bouton primaire et liens principaux
+color.brand.600
+#4F46E5
+Focus visuel / accent secondaire
+color.brand.100
+#E0E7FF
+Fond de sélection
+color.brand.50
+#EEF2FF
+Surface de mise en avant
+color.neutral.950
+#0B1220
+Texte principal
+color.neutral.900
+#111827
+Texte fort
+color.neutral.700
+#374151
+Texte secondaire
+color.neutral.600
+#4B5563
+Texte tertiaire
+color.neutral.500
+#6B7280
+Aide / placeholder avec contraste vérifié
+color.neutral.300
+#D1D5DB
+Bordures
+color.neutral.200
+#E5E7EB
+Séparateurs
+color.neutral.100
+#F3F4F6
+Fond de contrôle
+color.neutral.50
+#F9FAFB
+Fond de page
+color.surface
+#FFFFFF
+Cartes / modales
+color.success.700
+#166534
+Texte succès
+color.success.100
+#DCFCE7
+Fond succès
+color.warning.800
+#92400E
+Texte avertissement
+color.warning.100
+#FEF3C7
+Fond avertissement
+color.danger.700
+#B91C1C
+Texte erreur / danger
+color.danger.100
+#FEE2E2
+Fond erreur / danger
+color.info.700
+#1D4ED8
+Texte information
+color.info.100
+#DBEAFE
+Fond information
+color.purple.700
+#6D28D9
+Étiquette enrichie / catégorie non critique
+color.purple.100
+#EDE9FE
+Fond catégorie
+Règles de contraste : viser au minimum 4,5:1 pour le texte courant, 3:1 pour le texte large et les composants graphiques essentiels. Valider les associations réelles (foreground / background), y compris hover, disabled, badges, bordures et focus, avec un outil automatisé puis un contrôle humain. Ne jamais utiliser neutral.500 comme texte sur blanc sans mesure de contraste.
+Typographie
+Token
+Police / taille
+Graisse
+Interligne
+Usage
+font.family
+Inter, fallback ui-sans-serif, system
+—
+—
+Interface générale
+text.xs
+12 px
+400 / 500
+16 px
+Métadonnées compactes
+text.sm
+14 px
+400 / 500
+20 px
+Labels, tableaux, aides
+text.md
+16 px
+400 / 500
+24 px
+Texte courant
+text.lg
+18 px
+500 / 600
+28 px
+Sous-titre, éléments de carte
+heading.sm
+20 px
+600
+28 px
+Titre de section
+heading.md
+24 px
+600
+32 px
+Titre de page secondaire
+heading.lg
+30 px
+650 / 700
+38 px
+Titre de page
+display
+36 px
+700
+44 px
+Landing / dashboard ponctuel
+	•	Utiliser des chiffres tabulaires pour dates, compteurs, montants et tableaux.
+	•	Limiter les textes en capitales ; ne pas utiliser de graisse 700 sur de longs blocs.
+	•	Les polices embarquées doivent disposer d’une licence adaptée ; ne pas dépendre d’un chargement distant pour le rendu de base.
+Espacements, rayons et ombres
+Token
+Valeur
+Usage
+space.1
+4 px
+Micro-gap / icône-label
+space.2
+8 px
+Espacement compact
+space.3
+12 px
+Espacement intermédiaire
+space.4
+16 px
+Padding standard
+space.5
+20 px
+Espacement de groupe
+space.6
+24 px
+Padding de carte
+space.8
+32 px
+Section
+space.10
+40 px
+Grand groupe
+space.12
+48 px
+Séparation majeure
+radius.sm
+4 px
+Inputs compacts / tags
+radius.md
+8 px
+Boutons / cartes
+radius.lg
+12 px
+Panneaux / modales
+radius.xl
+16 px
+Surfaces principales
+radius.full
+999 px
+Avatars / badges pill
+shadow.sm
+0 1px 2px rgba(15,23,42,.06)
+Carte standard
+shadow.md
+0 6px 16px rgba(15,23,42,.10)
+Menu / popover
+shadow.lg
+0 16px 40px rgba(15,23,42,.16)
+Modale / drawer
+La grille est basée sur 4 px, avec une préférence pour les multiples de 8 px. Les bordures sont utilisées avant les ombres pour structurer les interfaces métier.
+3.3 Composants métier critiques
+A. Carte candidat
+Propriété
+Spécification
+Contenu par défaut
+Nom complet, avatar initiales (pas de photo requise), intitulé / dernière expérience, localisation si fournie, offre associée, étape, source, date d’entrée, propriétaire et indicateur de feedback en attente
+Actions
+Ouvrir le profil, changer d’étape via menu, assigner, ajouter un tag, ouvrir l’historique ; les actions dépendent du rôle
+Hiérarchie
+Nom en premier ; offre et étape ensuite ; métadonnées en dernier
+États
+Default, hover, selected, focused, dragging, disabled, archived, loading
+Confidentialité
+Masquer les champs non autorisés ; ne jamais afficher salaire, données sensibles ou notes privées sur une carte partagée
+Responsive
+Carte compacte en mobile ; actions regroupées dans un menu accessible
+Règles
+Pas de score de compatibilité global ; badges textuels et dates lisibles ; nom non tronqué sans alternative dans le panneau détail
+B. Colonne Kanban
+	•	En-tête : nom d’étape, compteur de candidatures, menu de configuration si autorisé.
+	•	Corps : liste virtualisable de cartes ; scroll indépendant par colonne ; indicateur de chargement lors de la pagination.
+	•	Drag-and-drop avec alternative clavier : menu « Déplacer vers… » sur chaque carte.
+	•	Déplacement optimiste uniquement après contrôle local des permissions ; rollback immédiat si API en erreur.
+	•	La limite WIP, si activée en V2, doit être une règle explicite et non empêcher une action sans explication.
+	•	États : vide, chargement, erreur de chargement, colonne inactive, dépassement de volume.
+C. Badge de statut
+	•	Toujours afficher un libellé texte (ex. « À évaluer », « Entretien », « Offre », « Refusée ») ; la couleur est un renfort.
+	•	Définir un mapping central entre statut, couleur sémantique et icône ; pas de couleur arbitraire par utilisateur en V1.
+	•	Tailles : small 20–24 px, medium 24–28 px ; padding horizontal 8 px ; rayon pill.
+	•	Statuts métier et statuts de synchronisation doivent être distingués visuellement.
+D. Filtre multi-critères
+	•	Filtres combinables : offre, étape, propriétaire, équipe, source, date d’ajout, localisation et tag.
+	•	Logique : AND entre familles de filtres ; OR au sein d’une même sélection multiple, sauf indication visible.
+	•	Afficher les filtres actifs sous forme de chips supprimables ; action « Réinitialiser » disponible.
+	•	Conserver les filtres dans l’URL pour partage interne contrôlé ; ne pas y placer d’information personnelle.
+	•	Recherche avec debounce 250–350 ms ; appliquer les filtres à la demande sur mobile si l’ensemble est complexe.
+	•	Accessibilité : focus cohérent, lecture des filtres sélectionnés par lecteur d’écran, libellé explicite pour chaque groupe.
+E. Barre de recherche globale
+	•	Entrée clavier dédiée (ex. Cmd/Ctrl + K), accessible via bouton visible.
+	•	Recherche sur offres, candidats, applications et membres selon les permissions du demandeur.
+	•	Résultats groupés par type, avec nom, contexte et action ; aucun résultat hors scope ne doit être divulgué, même indirectement.
+	•	Debounce 250 ms ; affichage des suggestions récentes uniquement si l’utilisateur l’a autorisé.
+	•	Empty state : « Aucun résultat dans les éléments auxquels vous avez accès » ; ne pas confirmer l’existence d’un profil masqué.
+F. Modale d’évaluation
+	•	Ouverture depuis une interview ou une demande de feedback ; contexte du poste, étape et date visible.
+	•	Champs : critères configurés (ex. compétences métier, communication liée au poste, expérience pertinente), échelle ancrée (ex. « À approfondir / Conforme / Dépasse les attentes »), commentaires factuels, recommandation facultative.
+	•	Chaque critère doit avoir une définition / ancre ; pas de champ « personnalité », « culture fit » non défini ou attribut personnel.
+	•	Brouillon autosauvegardé ; action « Soumettre » avec confirmation ; une fois soumise, édition contrôlée et journalisée.
+	•	Le feedback d’un autre interviewer peut être masqué jusqu’à soumission propre pour limiter le biais d’ancrage (paramètre par offre).
+	•	État « en retard » avec rappel non intrusif ; validation serveur obligatoire.
+3.4 Patterns d’états d’interface
+État
+Règle UX
+Critère d’acceptation
+Empty state
+Expliquer pourquoi la vue est vide et proposer une action principale pertinente
+Aucun écran vide sans titre / explication / action ou indication « aucun résultat »
+Loading
+Skeleton de la forme finale ; garder navigation et contexte ; éviter spinner plein écran sauf action bloquante
+Les listes utilisent skeletons ; le bouton déclencheur passe en état loading et empêche le double submit
+Erreur
+Message compréhensible, action de récupération, code technique seulement dans les logs
+Une erreur réseau conserve les champs du formulaire ; retry idempotent quand possible
+Succès
+Confirmation courte, contextualisée, sans toast qui disparaît trop vite pour les changements critiques
+L’utilisateur peut retrouver l’action dans l’historique
+Validation
+Erreur au niveau du champ et résumé en haut de formulaire ; focus sur premier champ invalide
+Message précis, champ identifié par lecteur d’écran, valeur conservée
+Désactivé
+Expliquer la condition qui empêche l’action ; ne pas reposer uniquement sur la couleur
+Tooltip / aide accessible si une action est indisponible
+Sauvegarde
+Indicateur « Enregistrement… / Enregistré / Échec » pour autosave
+Pas de faux état « enregistré » avant confirmation serveur
+Conflit concurrent
+Informer que la donnée a changé, montrer la dernière version et demander résolution
+Pas d’écrasement silencieux des modifications d’un autre utilisateur
+3.5 Accessibilité WCAG 2.2 AA
+Cible de conformité : WCAG 2.2 niveau AA pour les flux clés (offre, candidature, pipeline, feedback, calendrier, paramètres). WCAG 2.2 est la recommandation W3C actuelle identifiée dans les sources consultées [S5].
+Exigences minimales :
+	•	Navigation clavier complète ; ordre de tabulation logique ; focus visible et non masqué par sticky headers / modales.
+	•	Contrastes testés selon §3.2 ; ne pas communiquer une information par couleur seule.
+	•	Labels persistants ; erreurs associées aux champs ; aria-live pour les confirmations pertinentes.
+	•	Dialogues avec focus trap, retour du focus au déclencheur, fermeture Escape quand sans risque de perte.
+	•	Zones interactives d’au moins 24 × 24 CSS px selon WCAG 2.2 AA ; viser 40–44 px pour les actions tactiles fréquentes.
+	•	Kanban utilisable sans drag-and-drop ; tableaux avec en-têtes sémantiques ; graphiques avec résumé textuel et tableau de données équivalent.
+	•	Réduction des animations si prefers-reduced-motion ; aucune animation de statut essentielle.
+	•	Tests manuels NVDA / VoiceOver sur les parcours prioritaires et automatisés axe-core en CI.
+
+4. Roadmap Agile — Epics & User Stories
+4.1 Ordre de livraison proposé
+Lot
+Objectif
+Epics
+Sortie attendue
+Lot 0 — Fondations
+Sécuriser le socle multi-tenant et les conventions de données
+EP-01, fondations techniques
+Auth, isolation, audit, CI/CD, migrations et environnements
+Lot 1 — Recrutement de bout en bout
+Pouvoir créer une offre et traiter une candidature
+EP-02, EP-03, EP-04, EP-05
+Offre publiée, réception, profil, recherche, Kanban
+Lot 2 — Collaboration et décision
+Obtenir un feedback exploitable et planifier
+EP-06, EP-07, EP-08
+Scorecards, entretiens, emails et journal de communication
+Lot 3 — Pilotage et conformité
+Donner de la visibilité et réduire le travail manuel
+EP-09, EP-10, EP-11
+Analytics, règles simples, rétention, droits RGPD
+Lot 4 — Connecteurs
+Relier le produit à l’écosystème quotidien
+EP-12
+Calendriers, email, Slack minimal, stratégie LinkedIn compatible
+Lot 5 — Extension
+Optimiser et différencier après validation
+EP-13+
+Fonctionnalités V2 priorisées sur les données d’usage
+4.2 Détail des Epics et User Stories
+EP-01 — Workspace, authentification et contrôle d’accès
+Objectif métier : permettre à une organisation de créer un espace sécurisé, inviter son équipe et donner à chaque membre un niveau d’accès adapté.
+US-01.1 — Créer un workspace organisation
+Récit : En tant qu’Admin, je veux créer un workspace pour mon organisation afin de centraliser les recrutements dans un tenant isolé.
+Critères d’acceptation : - Given un utilisateur non authentifié et une adresse email valide, When il termine l’inscription et confirme son email, Then un tenant est créé avec un identifiant unique, une configuration par défaut et un compte Admin propriétaire. - Given un tenant existant, When une requête tente de créer un tenant avec le même identifiant technique, Then l’API refuse le doublon et retourne une erreur métier sans exposer de données d’un autre tenant. - Given le workspace créé, When l’Admin ouvre les paramètres, Then le nom d’organisation, le fuseau et la langue peuvent être définis.
+Cas limites / validations : email normalisé ; unicité tenant + slug ; confirmation email à durée limitée ; limite de taille sur le nom ; création atomique pour éviter un tenant sans Admin.
+Priorité : Must — Estimation : 5 SP.
+US-01.2 — Inviter un membre et attribuer un rôle
+Récit : En tant qu’Admin, je veux inviter un collaborateur avec un rôle afin de contrôler son accès aux données de recrutement.
+Critères d’acceptation : - Given un Admin actif, When il invite une adresse email avec un rôle autorisé, Then une invitation à durée limitée est envoyée et apparaît avec le statut « En attente ». - Given une invitation valide, When le destinataire l’accepte, Then son membership est activé dans le tenant et les permissions du rôle sont appliquées côté serveur. - Given un Interviewer, When il tente d’appeler une route réservée à l’administration, Then l’API retourne 403 et l’action est journalisée si elle est sensible.
+Cas limites / validations : invitation expirée ou révoquée ; membre déjà actif ; email déjà associé à un autre compte ; révocation ; changement de rôle ; révoquer toutes les sessions d’un membre désactivé sous 5 minutes.
+Priorité : Must — Estimation : 5 SP.
+EP-02 — Gestion des offres et publication
+Objectif métier : structurer le besoin de recrutement et rendre l’offre publiable sans outil externe obligatoire.
+US-02.1 — Créer et modifier une offre
+Récit : En tant que Recruteur, je veux créer une offre structurée afin de lancer un recrutement avec les bons critères et interlocuteurs.
+Critères d’acceptation : - Given un membre ayant le droit de créer une offre, When il renseigne titre, équipe, localisation, type de contrat et responsable, Then l’offre est créée au statut « Brouillon ». - Given une offre brouillon, When le Recruteur enregistre une description, missions, critères et fourchette de rémunération facultative, Then les champs sont persistés et la date de modification est mise à jour. - Given un membre sans accès à l’offre, When il tente de la consulter ou de la modifier, Then la requête est refusée par le serveur.
+Cas limites / validations : titre obligatoire ; fourchette min ≤ max ; devise et périodicité explicites ; dates cohérentes ; description sanitizée contre XSS ; avertir avant de quitter un formulaire non sauvegardé.
+Priorité : Must — Estimation : 5 SP.
+US-02.2 — Publier une offre sur la page carrière
+Récit : En tant que Recruteur, je veux publier une offre sur une page carrière publique afin de collecter des candidatures via une URL partageable.
+Critères d’acceptation : - Given une offre complète et au statut brouillon, When le Recruteur sélectionne « Publier », Then l’offre passe à « Ouverte », reçoit une URL publique non devinable et devient visible sur la page carrière. - Given une offre publiée, When un candidat ouvre l’URL, Then il voit la description et le formulaire public sans accès à l’interface privée. - Given une offre suspendue ou clôturée, When un candidat ouvre l’URL, Then aucun nouveau dépôt de candidature n’est accepté et un message explicatif est affiché.
+Cas limites / validations : unicité du slug ; protection anti-spam ; honeypot / limitation de débit ; consentement ou information de confidentialité affichée avant envoi ; publication non autorisée si champs critiques manquants.
+Priorité : Must — Estimation : 8 SP.
+EP-03 — Collecte des candidatures et ingestion documentaire
+Objectif métier : centraliser les candidatures issues du formulaire, de l’ajout manuel et de l’import contrôlé.
+US-03.1 — Déposer une candidature depuis le site carrière
+Récit : En tant que Candidat, je veux postuler via un formulaire simple afin de transmettre les informations nécessaires au recrutement.
+Critères d’acceptation : - Given une offre ouverte, When le candidat renseigne les champs obligatoires et joint un CV autorisé, Then une candidature est créée et reliée à l’offre et au profil candidat. - Given une candidature valide, When l’envoi est confirmé, Then le candidat voit un écran de confirmation et reçoit un accusé de réception si le template est activé. - Given une offre fermée, When le candidat tente de soumettre le formulaire, Then l’API refuse la création même si le formulaire est resté ouvert dans un onglet.
+Cas limites / validations : email valide et normalisé ; CV PDF/DOCX uniquement en V1 ; taille max 20 Mo configurable ; fichier analysé ; champs limités au strict nécessaire ; honeypot et rate limit ; empêcher double soumission avec idempotency key ; ne pas rendre l’adresse email publiquement visible.
+Priorité : Must — Estimation : 8 SP.
+US-03.2 — Ajouter un candidat manuellement ou importer un CV
+Récit : En tant que Recruteur, je veux ajouter un candidat manuellement ou via un CV afin de tracer une candidature reçue hors formulaire.
+Critères d’acceptation : - Given un Recruteur autorisé, When il saisit nom, email facultatif et source, Then un profil et, si une offre est sélectionnée, une candidature sont créés. - Given un CV téléversé, When l’import se termine, Then le document est stocké de manière sécurisée et associé au profil ; l’extraction de texte peut être utilisée pour préremplir des champs non sensibles avec confirmation humaine. - Given un candidat potentiellement déjà présent, When le système détecte une correspondance email / nom, Then il propose une vérification avant toute fusion et ne fusionne jamais automatiquement.
+Cas limites / validations : email absent accepté pour une création manuelle ; doublon email normalisé ; plusieurs candidats homonymes ; échec d’antivirus ou parsing ; fichier corrompu ; provenance et information RGPD à saisir pour une source externe.
+Priorité : Must — Estimation : 8 SP.
+EP-04 — Base candidats / CRM et recherche
+Objectif métier : permettre de retrouver un profil, comprendre son historique et éviter la duplication dans le tenant.
+US-04.1 — Rechercher et filtrer candidats / candidatures
+Récit : En tant que Recruteur, je veux rechercher des profils et filtrer les candidatures afin de prioriser mon travail.
+Critères d’acceptation : - Given un utilisateur autorisé, When il recherche un nom, une adresse email ou un mot-clé autorisé, Then les résultats pertinents de son tenant et de son scope sont retournés. - Given plusieurs filtres actifs, When il les applique, Then la liste applique AND entre les familles et OR à l’intérieur d’une famille multisélectionnée, avec les filtres actifs visibles. - Given un profil hors scope, When l’utilisateur cherche son nom, Then le système ne révèle ni son existence ni ses attributs.
+Cas limites / validations : pagination stable ; recherche accent-insensitive ; caractères spéciaux échappés ; pas de fuite par compteur ; filtres conservés dans l’URL sans donnée personnelle ; résultat vide explicite.
+Priorité : Must — Estimation : 5 SP.
+US-04.2 — Consulter et mettre à jour un profil candidat
+Récit : En tant que Recruteur, je veux consulter l’historique et mettre à jour les informations d’un candidat afin de maintenir un dossier fiable.
+Critères d’acceptation : - Given un profil accessible, When le Recruteur l’ouvre, Then il voit les coordonnées, documents, tags, sources, candidatures liées et timeline autorisés. - Given deux utilisateurs modifient le même profil, When le second enregistre une version obsolète, Then le système signale le conflit et n’écrase pas silencieusement les modifications. - Given un changement de donnée, When il est confirmé, Then l’historique conserve acteur, date et type de modification pour les champs sensibles.
+Cas limites / validations : email unique dans le tenant si présent ; format téléphone E.164 recommandé ; liens HTTPS ; champs libres sanitizés ; fusion assistée uniquement par Recruteur habilité ; audit des fusions et possibilité de corriger une fusion erronée.
+Priorité : Must — Estimation : 5 SP.
+EP-05 — Pipeline et gestion des transitions
+Objectif métier : visualiser le flux de chaque offre et tracer les transitions de manière cohérente.
+US-05.1 — Visualiser les candidatures en Kanban et en liste
+Récit : En tant que Recruteur, je veux visualiser le pipeline par offre afin d’identifier rapidement les candidatures à traiter.
+Critères d’acceptation : - Given une offre avec candidatures, When le Recruteur ouvre son pipeline, Then chaque candidature apparaît une seule fois dans la colonne correspondant à son étape actuelle. - Given un volume supérieur à la page initiale, When l’utilisateur fait défiler une colonne, Then les cartes suivantes sont chargées sans bloquer les autres colonnes. - Given un utilisateur clavier, When il ouvre le menu d’une carte, Then il peut déplacer la candidature vers une autre étape sans drag-and-drop.
+Cas limites / validations : colonne vide ; étape supprimée / archivée ; candidature sans propriétaire ; filtres actifs ; réseau interrompu ; mise à jour concurrente.
+Priorité : Must — Estimation : 8 SP.
+US-05.2 — Déplacer une candidature et enregistrer le motif de sortie
+Récit : En tant que Recruteur, je veux déplacer une candidature entre les étapes afin de piloter son avancement et de conserver un historique explicable.
+Critères d’acceptation : - Given une candidature dont l’utilisateur peut gérer le pipeline, When il choisit une étape valide, Then la nouvelle étape est enregistrée avec acteur, date et étape précédente. - Given une étape terminale « Refusée » ou « Retirée », When la transition est confirmée, Then un motif standardisé ou « Autre » avec commentaire facultatif est demandé. - Given une transition interdite par la configuration, When l’utilisateur la tente, Then elle est refusée avec la règle explicite.
+Cas limites / validations : transition idempotente ; motif obligatoire sur statuts terminaux ; commentaire plafonné ; contrôle optimistic locking ; aucune suppression de l’historique ; déplacement par lot réservé à un rôle habilité.
+Priorité : Must — Estimation : 5 SP.
+EP-06 — Collaboration, commentaires et évaluations
+Objectif métier : remplacer les retours dispersés par une collaboration contextualisée et structurée.
+US-06.1 — Assigner l’équipe de recrutement à une offre
+Récit : En tant que Recruteur, je veux associer un Hiring Manager et des Interviewers à une offre afin que chacun accède au bon contexte.
+Critères d’acceptation : - Given une offre accessible, When le Recruteur assigne un HM et des Interviewers membres du tenant, Then leurs scopes d’accès à l’offre sont créés. - Given un membre retiré de l’équipe, When il tente de consulter l’offre après révocation, Then l’accès est refusé selon les règles de scope. - Given une offre assignée, When le HM l’ouvre, Then il ne voit que les informations permises par la matrice RBAC.
+Cas limites / validations : un utilisateur désactivé ne peut être assigné ; plusieurs Interviewers autorisés ; notification à la première assignation ; audit des changements de scope.
+Priorité : Must — Estimation : 3 SP.
+US-06.2 — Soumettre un feedback via une scorecard
+Récit : En tant qu’Interviewer, je veux remplir une scorecard structurée afin de fournir un retour comparable et exploitable.
+Critères d’acceptation : - Given un Interviewer assigné à un entretien, When il ouvre la scorecard, Then il voit les critères et ancres de notation configurés pour le poste. - Given une scorecard incomplète, When il tente de la soumettre, Then les critères obligatoires manquants sont identifiés et la saisie est conservée. - Given une scorecard valide, When il la soumet, Then elle est horodatée, attribuée à l’Interviewer et verrouillée selon la politique de réouverture.
+Cas limites / validations : brouillon autosauvegardé ; rôle révoqué pendant l’édition ; double soumission ; scorecard retirée ou entretien annulé ; commentaires limités aux observations liées au poste ; pas d’attribut protégé ni de diagnostic / inférence personnelle.
+Priorité : Must — Estimation : 8 SP.
+EP-07 — Planification et suivi des entretiens
+Objectif métier : réduire les allers-retours d’organisation et éviter les erreurs de calendrier.
+US-07.1 — Créer et gérer un entretien
+Récit : En tant que Recruteur, je veux créer un entretien depuis une candidature afin de coordonner les participants et les informations pratiques.
+Critères d’acceptation : - Given une candidature active et un Recruteur autorisé, When il saisit type, date, heure, durée, fuseau et participants, Then un entretien est créé avec un statut « Planifié ». - Given un entretien planifié, When le Recruteur le déplace ou l’annule, Then le changement est journalisé et les participants concernés sont notifiés. - Given un Interviewer assigné, When il consulte son espace, Then il voit les entretiens assignés et le contexte autorisé.
+Cas limites / validations : fin > début ; fuseau explicite ; changement d’heure d’été ; participant désactivé ; chevauchement affiché ; annulation avec motif ; absence de lien visio n’empêche pas un entretien présentiel.
+Priorité : Must — Estimation : 5 SP.
+US-07.2 — Synchroniser l’entretien avec Google Calendar ou Outlook
+Récit : En tant que Recruteur, je veux synchroniser un entretien avec mon calendrier afin d’éviter une double saisie.
+Critères d’acceptation : - Given une connexion OAuth active et consentie, When un entretien est planifié, Then un événement est créé dans le calendrier sélectionné et son identifiant externe est conservé. - Given un entretien modifié ou annulé, When la synchronisation réussit, Then l’événement externe est mis à jour ou annulé sans créer de doublon. - Given une connexion expirée ou révoquée, When une synchronisation est tentée, Then l’entretien reste enregistré dans l’ATS, le statut indique l’échec et l’utilisateur peut reconnecter son compte.
+Cas limites / validations : idempotence avec identifiant interne ; retry avec backoff ; timezone ; rate limits ; doublon externe ; token chiffré ; consentement minimal et révocable ; ne pas demander les droits d’accès à tout le calendrier si un scope moins large suffit.
+Priorité : Should — Estimation : 8 SP.
+EP-08 — Communication candidat et historique
+Objectif métier : garantir une communication cohérente et traçable avec les candidats.
+US-08.1 — Envoyer un email à partir d’un template
+Récit : En tant que Recruteur, je veux envoyer un email depuis une candidature afin de communiquer rapidement sans perdre le contexte.
+Critères d’acceptation : - Given une candidature accessible et un template autorisé, When le Recruteur choisit le destinataire, le sujet et le contenu, Then l’aperçu résout les variables connues et signale les variables manquantes avant envoi. - Given un email prêt à être envoyé, When le Recruteur confirme, Then le message est transmis au fournisseur et une entrée d’historique est créée avec le statut réel d’envoi. - Given un échec fournisseur, When l’envoi ne peut aboutir, Then le message reste en échec / brouillon et le système n’affiche pas « envoyé ».
+Cas limites / validations : email invalide ; template désactivé ; candidat supprimé / demande d’opposition ; variables inconnues bloquées ; idempotency key ; limitation d’envoi ; pièces jointes contrôlées ; gestion des réponses entrantes en V2.
+Priorité : Must — Estimation : 5 SP.
+US-08.2 — Consulter la timeline des interactions
+Récit : En tant que Recruteur, je veux consulter une timeline par candidature afin de retrouver les messages, étapes, entretiens et feedbacks pertinents.
+Critères d’acceptation : - Given une candidature accessible, When le Recruteur ouvre sa timeline, Then les événements autorisés sont classés chronologiquement avec acteur et date. - Given un événement privé, When un Interviewer non autorisé consulte la timeline, Then l’événement et son existence sont masqués. - Given un événement de synchronisation, When il échoue, Then le statut d’échec est visible pour le rôle opérationnel sans exposer de secret technique.
+Cas limites / validations : volume important paginé ; fuseau d’affichage ; événements système non modifiables ; correction d’une erreur sous forme d’événement compensatoire et non d’effacement.
+Priorité : Should — Estimation : 5 SP.
+EP-09 — Analytics et reporting
+Objectif métier : fournir une vue fiable du volume, des conversions, des délais et des sources.
+US-09.1 — Consulter le dashboard recrutement
+Récit : En tant que Recruteur, je veux consulter un dashboard des recrutements afin de piloter la charge et détecter les blocages.
+Critères d’acceptation : - Given des offres et candidatures dans le scope de l’utilisateur, When il ouvre Analytics, Then il voit le nombre d’offres actives, candidatures par étape, entretiens à venir, délais médians et sources. - Given un filtre de période ou d’équipe, When il l’applique, Then tous les widgets recalculent leurs résultats selon le même périmètre et affichent la période utilisée. - Given un indicateur avec données insuffisantes, When le volume minimum n’est pas atteint, Then le dashboard affiche « données insuffisantes » au lieu d’un taux trompeur.
+Cas limites / validations : timezone ; candidatures réouvertes ; offres annulées ; dénominateurs à zéro ; changement de définition KPI versionné ; scope HM.
+Priorité : Must — Estimation : 8 SP.
+US-09.2 — Exporter un rapport CSV autorisé
+Récit : En tant que Recruteur habilité, je veux exporter les données de recrutement nécessaires afin de réaliser une analyse complémentaire.
+Critères d’acceptation : - Given un utilisateur autorisé et un filtre défini, When il demande un export, Then le fichier contient uniquement les enregistrements et colonnes autorisés dans son scope. - Given un export contenant des données personnelles, When il est généré, Then l’action, le demandeur, le périmètre et l’horodatage sont journalisés et le lien expire. - Given un volume supérieur au seuil synchrone, When l’export est demandé, Then il est généré en tâche asynchrone et notifié une fois prêt.
+Cas limites / validations : formule CSV neutralisée (=, +, -, @) ; export vide ; lien expiré ; révocation de rôle ; colonnes masquées ; limite de volume et débit.
+Priorité : Should — Estimation : 5 SP.
+EP-10 — Automatisations déterministes
+Objectif métier : réduire les actions répétitives sans rendre le processus opaque.
+US-10.1 — Configurer une règle d’automatisation simple
+Récit : En tant que Recruteur habilité, je veux configurer une règle déclenchée par un événement afin d’automatiser une action répétitive.
+Critères d’acceptation : - Given un utilisateur autorisé, When il crée une règle avec déclencheur, condition et action autorisée, Then la règle est enregistrée en brouillon puis activable. - Given une règle active et un événement correspondant, When le moteur évalue la règle, Then l’action est exécutée une seule fois pour l’événement idempotent et un résultat est journalisé. - Given une action non autorisée ou une règle invalide, When l’utilisateur tente de l’activer, Then l’activation est refusée avec une explication.
+Cas limites / validations : boucle de règles interdite ; quota d’exécutions ; version de règle ; désactivation immédiate ; action email soumise aux garde-fous de communication ; pas de règle qui rejette ou classe automatiquement un candidat.
+Priorité : Should — Estimation : 8 SP.
+US-10.2 — Créer des rappels sur feedback en attente
+Récit : En tant que Recruteur, je veux recevoir un rappel quand une scorecard attendue est en retard afin de finaliser le processus d’évaluation.
+Critères d’acceptation : - Given un entretien passé avec scorecard attendue, When l’échéance est dépassée et la scorecard non soumise, Then une notification est créée pour l’Interviewer et le Recruteur responsable. - Given une scorecard soumise avant le prochain cycle, When le moteur exécute le rappel, Then aucun rappel supplémentaire n’est envoyé. - Given un Interviewer désactivé ou retiré de l’entretien, When le rappel est évalué, Then il est redirigé vers le propriétaire autorisé ou annulé selon la règle.
+Cas limites / validations : fuseau ; jours ouvrés configurables ; anti-spam ; fréquence maximale ; notification silencieuse possible ; désactivation par tenant.
+Priorité : Should — Estimation : 3 SP.
+EP-11 — Privacy, RGPD, rétention et audit
+Objectif métier : permettre au client de traiter les données candidats avec des finalités, accès, durées et preuves maîtrisés.
+US-11.1 — Présenter la notice et tracer les informations de collecte
+Récit : En tant qu’Admin, je veux configurer la notice de confidentialité et tracer sa version afin de documenter l’information fournie aux candidats.
+Critères d’acceptation : - Given une offre publiée, When le candidat consulte le formulaire, Then la notice et les informations requises sont accessibles avant l’envoi. - Given une candidature soumise, When elle est enregistrée, Then la version de notice, la date, la source et le contexte de collecte sont conservés. - Given un ajout manuel depuis une source externe, When le Recruteur crée le profil, Then il doit renseigner la source et le statut d’information du candidat, ou sélectionner « information à envoyer » avec échéance.
+Cas limites / validations : notice remplacée ; consentement optionnel au vivier distinct du traitement de candidature ; refus du vivier n’empêche pas de postuler ; preuve non modifiable par un rôle non autorisé ; pas de checkbox pré-cochée.
+Priorité : Must — Estimation : 8 SP.
+US-11.2 — Gérer échéances de conservation et demandes d’effacement
+Récit : En tant que Privacy Admin, je veux traiter les échéances et demandes de droits afin de respecter la politique de conservation de l’organisation.
+Critères d’acceptation : - Given une candidature qui atteint la fin de sa procédure, When elle est clôturée, Then le système applique la politique configurée : fin de base active, éventuel archivage probatoire restreint et/ou proposition de vivier séparé. - Given un profil en vivier, When la date limite configurée est atteinte (par défaut jusqu’à 2 ans après le dernier contact selon la politique validée), Then le système déclenche une notification / suppression planifiée, sauf opposition, litige ou autre exception documentée. - Given une demande d’effacement authentifiée, When le Privacy Admin la traite, Then les données supprimables sont effacées ou anonymisées dans le délai interne défini, les exceptions légales sont documentées et les sous-traitants concernés sont notifiés si requis.
+Cas limites / validations : un candidat associé à plusieurs candidatures ; obligation de conservation probatoire ; litige / legal hold ; données sauvegardées dans un backup ; demande d’accès / rectification / limitation / opposition ; éviter une suppression qui rendrait impossible la preuve légale ; rapport d’exécution journalisé.
+Priorité : Must — Estimation : 13 SP.
+EP-12 — Intégrations externes
+Objectif métier : connecter l’ATS aux outils déjà utilisés, avec permissions minimales et résilience aux pannes fournisseurs.
+US-12.1 — Connecter un compte calendrier
+Récit : En tant qu’utilisateur, je veux connecter mon calendrier Google ou Microsoft afin de synchroniser mes entretiens et disponibilités autorisées.
+Critères d’acceptation : - Given un utilisateur actif, When il lance OAuth depuis Paramètres, Then il est redirigé vers le fournisseur avec les scopes minimaux documentés et revient avec un statut de connexion explicite. - Given une connexion active, When une opération calendrier échoue côté fournisseur, Then le système conserve les données ATS et expose un état « À resynchroniser » sans perdre l’entretien. - Given une révocation, When l’utilisateur déconnecte le fournisseur, Then les tokens sont supprimés / révoqués selon l’API et les futures synchronisations sont stoppées.
+Cas limites / validations : CSRF state ; rotation et chiffrement du token ; consentement utilisateur ; scopes en lecture / écriture justifiés ; timezone ; rate limits ; token expiré ; réconciliation des doublons.
+Priorité : Should — Estimation : 8 SP.
+US-12.2 — Envoyer une notification Slack non sensible
+Récit : En tant qu’Admin, je veux connecter Slack afin d’envoyer des notifications opérationnelles dans un canal choisi.
+Critères d’acceptation : - Given un Admin et une installation Slack autorisée, When il sélectionne un canal, Then une notification test sans donnée candidat est envoyée. - Given un événement configuré (ex. entretien demain), When il survient, Then Slack reçoit un message minimal avec un lien profond soumis à authentification. - Given un membre Slack sans accès ATS, When il ouvre le lien, Then l’ATS applique l’authentification et RBAC et ne révèle aucun détail candidat.
+Cas limites / validations : scope chat:write uniquement si suffisant ; canal supprimé ; bot désinstallé ; rate limit ; éviter nom/email/cv/motif de refus dans les notifications ; logs d’envoi.
+Priorité : Could — Estimation : 5 SP.
+EP-13 — Offre d’embauche et clôture de recrutement
+Objectif métier : formaliser l’issue positive du recrutement et clôturer proprement l’offre.
+US-13.1 — Créer une proposition d’offre
+Récit : En tant que Recruteur, je veux enregistrer une proposition d’offre afin de suivre la décision et les conditions convenues.
+Critères d’acceptation : - Given une candidature au stade final et un Recruteur autorisé, When il crée une offre avec rémunération, devise, type de contrat et date cible, Then une entité Offer est créée avec statut « Brouillon ». - Given une offre d’embauche validée, When le Recruteur marque « Envoyée », Then la date d’envoi et le document associé sont enregistrés. - Given une offre acceptée ou refusée, When le statut est mis à jour, Then l’historique et le résultat de la candidature sont cohérents.
+Cas limites / validations : accès rémunération limité ; devise et périodicité obligatoires ; montants non négatifs ; version de document ; retrait / expiration ; changement de conditions exige une nouvelle version.
+Priorité : Should — Estimation : 5 SP.
+US-13.2 — Clôturer une offre et finaliser les candidatures
+Récit : En tant que Recruteur, je veux clôturer une offre afin de figer le processus et déclencher les communications et règles de conservation.
+Critères d’acceptation : - Given une offre sans décision finale, When le Recruteur choisit de la clôturer, Then le système demande une confirmation et un motif de clôture. - Given une offre clôturée, When un candidat postule via l’URL publique, Then aucune nouvelle candidature n’est créée. - Given des candidatures encore actives, When l’offre est clôturée, Then le système propose une action explicite pour chacune et n’envoie aucun rejet massif sans confirmation.
+Cas limites / validations : offre avec plusieurs embauches ; recrutement annulé ; candidats en attente ; réouverture contrôlée ; conserver la traçabilité et les règles de rétention propres à chaque candidature.
+Priorité : Must — Estimation : 5 SP.
+EP-14 — IA d’assistance non décisionnelle (V2, sous contrôle réglementaire)
+Objectif métier : réduire la charge de rédaction et de synthèse sans automatiser le choix des personnes.
+US-14.1 — Générer un brouillon d’annonce à partir d’un brief
+Récit : En tant que Recruteur, je veux générer un brouillon d’annonce à partir d’un brief afin de gagner du temps sur la rédaction.
+Critères d’acceptation : - Given un brief de poste sans donnée de candidat, When le Recruteur demande une proposition, Then le système génère un brouillon clairement marqué comme tel. - Given un brouillon généré, When le Recruteur l’édite et le publie, Then la publication n’a lieu qu’après validation humaine explicite. - Given une erreur fournisseur IA, When la génération échoue, Then le brief saisi est conservé et l’utilisateur peut continuer sans IA.
+Cas limites / validations : injection de prompt dans le brief ; sortie inappropriée ; biais linguistique ; journalisation du fournisseur / modèle ; politique de non-réutilisation des données ; contrôle de qualité humain ; localisation UE à vérifier.
+Priorité : Could — Estimation : 5 SP.
+US-14.2 — Synthétiser des notes d’entretien à titre d’aide
+Récit : En tant que Recruteur, je veux obtenir une synthèse factuelle de notes d’entretien afin de retrouver les thèmes abordés plus rapidement.
+Critères d’acceptation : - Given des notes auxquelles l’utilisateur a le droit d’accéder, When il lance la synthèse, Then le résultat reprend uniquement les faits présents dans les notes et cite les passages sources ou sections correspondantes. - Given une synthèse générée, When l’utilisateur la consulte, Then elle est étiquetée « proposition IA — à vérifier » et n’altère ni la scorecard ni la décision. - Given une donnée personnelle sensible ou non pertinente, When le contenu est envoyé au fournisseur, Then les règles de minimisation / filtrage configurées sont appliquées et l’appel est bloqué si la base légale / autorisation manque.
+Cas limites / validations : hallucination ; langue mixte ; notes vides ; fournisseur indisponible ; conservation et transfert ; pas de score, ranking, sentiment, personnalité, recommandation de rejet / embauche ni décision autonome.
+Priorité : Could — Estimation : 8 SP.
+4.3 Definition of Ready (DoR)
+Une story peut entrer en développement lorsque :
+	•	Le besoin utilisateur et le bénéfice métier sont compris ; le scope V1/V2 est explicite.
+	•	Les écrans, états, règles de permission et messages d’erreur sont définis ou référencés.
+	•	Les données touchées, événements et impacts RGPD sont identifiés.
+	•	Les critères Given / When / Then sont testables ; les cas limites sont listés.
+	•	Dépendances d’intégration, credentials de sandbox et limites fournisseur sont documentés.
+	•	Design Figma / contrat API / schéma de données sont reliés au ticket si nécessaires.
+4.4 Definition of Done (DoD)
+	•	Code revu ; lint / typecheck / tests unitaires et intégration passent.
+	•	Tests RBAC et inter-tenant couvrent les nouvelles routes et les nouveaux objets.
+	•	Validation côté serveur ; erreurs structurées et observabilité disponibles.
+	•	Tests de régression sur les parcours principaux ; test accessibilité pour tout nouveau composant interactif.
+	•	Événements d’audit ajoutés pour les opérations sensibles.
+	•	Documentation API / schéma / feature flags mis à jour.
+	•	Aucun secret, token ou PII dans les logs ; aucune vulnérabilité critique / haute non traitée.
+	•	Déploiement staging vérifié ; rollback / migration réversible documentés.
+
+5. Modèle de données & exigences non fonctionnelles
+5.1 Modèle de données — entités principales
+Vue logique des relations
+Tenant 1──N Membership N──1 User Tenant 1──N Job 1──N Application N──1 Candidate Job N──1 PipelineTemplate 1──N PipelineStage Application 1──N ApplicationStageHistory Candidate 1──N CandidateDocument Candidate 1──N CandidatePrivacyRecord Job 1──N Interview N──N User (interview participants) Interview 1──N ScorecardSubmission N──1 ScorecardTemplate Application 1──N Communication / Comment / Activity Application 0──N Offer Tenant 1──N AutomationRule / IntegrationConnection / AuditEvent
+Dictionnaire de données
+Entité
+Champs principaux
+Relations / contraintes
+Tenant
+id, name, slug, locale, timezone, created_at, plan
+Racine de toutes les données clients ; slug unique global
+User
+id, email, name, auth_provider_id, mfa_enabled, status
+Compte d’identité ; email normalisé unique globalement si compte unique
+Membership
+id, tenant_id, user_id, role, status, invited_at, joined_at
+FK tenant + user ; unique (tenant_id,user_id)
+Job
+id, tenant_id, title, department, location, employment_type, description, salary_min, salary_max, currency, status, owner_id, hiring_manager_id, published_at, closed_at
+N:1 tenant ; 1:N applications ; données de salaire restreintes
+PipelineTemplate
+id, tenant_id, name, version, is_default
+Un template peut être lié à plusieurs offres ; version figée pour les candidatures en cours
+PipelineStage
+id, template_id, key, label, order, stage_type, is_terminal, is_active
+Unique (template_id,key) ; transitions gouvernées
+Candidate
+id, tenant_id, first_name, last_name, email_normalized, phone, city, country, linkedin_url, summary, created_at, updated_at
+Un candidat par personne et tenant ; aucune fusion inter-tenant
+Application
+id, tenant_id, candidate_id, job_id, current_stage_id, status, source_id, owner_id, applied_at, closed_at, outcome_reason
+FK candidate + job ; unique selon règle métier active à définir (réouverture possible)
+ApplicationStageHistory
+id, application_id, from_stage_id, to_stage_id, actor_id, changed_at, reason, comment
+Append-only ; index (application_id,changed_at)
+CandidateDocument
+id, candidate_id, storage_key, filename, mime_type, size, checksum, scan_status, uploaded_by, created_at
+Fichier en stockage objet privé ; accès via URL signée
+Source
+id, tenant_id, name, category, is_active
+Référentiel source ; source obligatoire si candidat saisi manuellement
+Tag / CandidateTag
+id, tenant_id, label, relation candidate_id
+Unique tag par tenant après normalisation
+CandidatePrivacyRecord
+id, candidate_id, notice_version, collection_source, lawful_basis, notice_at, pool_status, pool_expires_at, objection_at, legal_hold
+Tracer notice / fondement / vivier ; séparer les consentements facultatifs
+Interview
+id, application_id, type, start_at, end_at, timezone, location, meeting_url, status, external_event_id
+N:1 application ; participants N:N User
+ScorecardTemplate
+id, tenant_id, name, criteria_json, version
+Critères définis par offre / type d’entretien
+ScorecardSubmission
+id, interview_id, interviewer_id, template_version, answers_json, recommendation, status, submitted_at
+Une soumission par interviewer / entretien et version, selon politique
+Comment
+id, application_id, author_id, body, visibility, created_at
+Visibilité interne / équipe ; permissions sur lecture
+Communication
+id, application_id, channel, template_id, recipient, subject, provider_id, status, sent_at
+Corps soumis à politique de données et de rétention
+Offer
+id, application_id, status, salary_amount, currency, contract_type, valid_until, document_key, version
+Données sensibles ; accès limité
+AutomationRule
+id, tenant_id, trigger, conditions_json, action_json, status, version
+Validation de schéma stricte ; exécution idempotente
+IntegrationConnection
+id, tenant_id, user_id, provider, scopes, encrypted_token_ref, status, last_sync_at
+Token stocké dans un coffre de secrets ou chiffré par KMS
+AuditEvent
+id, tenant_id, actor_id, action, resource_type, resource_id, metadata_redacted, ip_hash_or_policy, created_at
+Append-only ; accès fortement restreint ; métadonnées sans PII excessive
+RetentionJob / PrivacyRequest
+id, tenant_id, candidate_id, request_type, status, due_at, decision, completed_at
+Traçabilité de l’exécution et des exceptions
+Contraintes d’intégrité et index
+	•	Index sur toutes les FK ; index composés (tenant_id,status), (tenant_id,created_at), (job_id,current_stage_id) et (candidate_id,created_at) selon les requêtes observées.
+	•	Index unique fonctionnel sur lower(email) par tenant quand l’email existe ; gérer explicitement les valeurs nulles.
+	•	Recherche par nom / email / mots-clés via PostgreSQL FTS + trigram, tenant toujours inclus dans le prédicat.
+	•	ApplicationStageHistory, AuditEvent et les versions de templates sont append-only / versionnés.
+	•	Soft delete uniquement pour les objets métier réversibles ; l’effacement RGPD doit supprimer ou anonymiser les données ciblées dans les bases actives, les objets fichiers et les index, avec traitement spécifique des backups.
+	•	Aucun identifiant séquentiel exposé sur les URL publiques ; UUIDv7 ou identifiants non devinables acceptés.
+5.2 Politique RGPD et gouvernance des données
+Rôles RGPD : l’entreprise cliente est généralement responsable de traitement pour ses opérations de recrutement ; l’éditeur SaaS agit généralement comme sous-traitant pour l’hébergement et le traitement selon instructions. Les rôles exacts, sous-traitants ultérieurs, finalités et responsabilités doivent être contractualisés dans un DPA. Le PRD ne remplace pas l’avis du DPO ou d’un conseil juridique.
+Principes à implémenter
+	•	Finalités déterminées et données minimisées : ne collecter que ce qui est utile au poste et au processus.
+	•	Notice claire à la collecte ; source et version de notice conservées ; information à organiser aussi pour les profils ajoutés depuis une source externe.
+	•	Ne pas rendre le consentement obligatoire pour postuler lorsqu’il n’est pas le fondement approprié. Le fondement juridique est défini par le responsable de traitement ; un consentement distinct peut être utilisé pour une inclusion facultative dans un vivier selon l’analyse juridique du client.
+	•	Droits : accès, rectification, effacement, limitation, opposition et portabilité lorsqu’elle s’applique ; workflow de réception, vérification d’identité, traitement, délai, réponse et preuve.
+	•	Données sensibles : ne pas demander ni inférer l’origine, la religion, l’opinion politique, l’état de santé, l’orientation sexuelle, l’appartenance syndicale ou autres catégories particulières. Toute exception sectorielle doit être validée par un conseil juridique et séparée dans le système.
+	•	Sous-traitants : liste documentée, localisation, finalités, sécurité, transferts hors EEE et mécanisme de transfert applicable ; minimiser les sous-traitants qui reçoivent des CV / notes.
+	•	Sécurité : contrôle d’accès par rôle et par scope ; chiffrement ; audit ; procédures d’incident ; sauvegardes ; tests de restauration.
+	•	AIPD / DPIA : prévoir une analyse préalable par le client et l’éditeur selon les traitements, volumes, risques et fonctionnalités activées, particulièrement avant toute IA ou analyse systématique.
+Matrice de conservation — valeurs de départ à paramétrer
+Catégorie
+Règle produit proposée
+Référence / précaution
+Candidature en cours
+Base active pendant la procédure jusqu’au résultat de la candidature ; date de clôture tracée
+Référentiel CNIL RH mis à jour en 2026 : durée en base active pendant la procédure jusqu’au résultat [S1]
+Candidature d’un candidat non retenu — preuve
+Archivage intermédiaire séparé et à accès restreint jusqu’à 5 ans à compter de la date à laquelle le poste est pourvu, pour les éventuelles actions en discrimination
+Le référentiel CNIL 2026 présente cette durée comme une obligation fondée sur l’article L.1134-5 du Code du travail ; ne pas laisser ces données dans la base opérationnelle accessible à tous [S1]
+Vivier / CV-thèque
+Jusqu’à 2 ans après le dernier contact avec le candidat, selon politique validée ; relance / suppression en fin de période
+Durée recommandée par la CNIL pour les profils dont le profil intéresse l’employeur, sauf opposition ; la règle et l’information doivent être adaptées au contexte [S1]
+Candidat retenu
+Les données nécessaires au recrutement restent jusqu’à la signature, puis seules les données utiles sont transférées vers le système RH adéquat
+Le dossier de candidature retenu n’a pas vocation à être conservé indéfiniment dans l’ATS [S1]
+Logs techniques
+Durée minimale nécessaire à la sécurité / exploitation, séparée des données candidat et documentée
+Durée déterminée après analyse de risques, contrat et obligations applicables
+Backups
+Fenêtre de rotation documentée ; restauration contrôlée ; réapplication des demandes d’effacement après restauration
+Ne pas promettre un effacement immédiat des snapshots immuables si le mécanisme de purge à expiration est documenté
+Important : le système doit distinguer la base active, l’archive probatoire à accès restreint, le vivier facultatif et les sauvegardes. Une durée n’est pas universelle : elle doit être paramétrée selon la finalité, le contexte du client et les textes applicables. Le référentiel CNIL de gestion RH consulté est daté du 2 avril 2026 et sa table recrutement indique une mise à jour au 29 janvier 2026 [S1].
+IA et réglementation emploi
+La Commission européenne identifie comme cas à haut risque les systèmes d’IA destinés au recrutement ou à la sélection, notamment le matching, le filtrage et le classement de candidats [S2]. À la date de ce PRD, la Commission indique que les règles applicables aux systèmes à haut risque de l’Annexe III s’appliqueront à partir du 2 décembre 2027, à la suite de l’entrée en vigueur du paquet AI Omnibus le 27 juillet 2026 [S3].
+Conséquences produit :
+	•	Pas de classement, scoring de compatibilité, tri automatique ou rejet automatique de candidats en V1.
+	•	Toute fonction V2 impliquant l’analyse de profils, le filtrage ou la recommandation de sélection doit passer par une classification réglementaire, une analyse de risques, une documentation, une gouvernance des données, une supervision humaine et une validation juridique avant activation.
+	•	Les fonctions de rédaction de contenu poste / email sans analyse d’un candidat doivent néanmoins être évaluées au regard des usages réels, du fournisseur et de la finalité.
+	•	Les décisions finales restent humaines et documentées ; une recommandation machine ne doit jamais être présentée comme une vérité objective.
+5.3 Sécurité et confidentialité
+Domaine
+Exigence minimale MVP
+Contrôle / test
+Isolation tenant
+tenant_id imposé sur chaque query ; PostgreSQL RLS ; vérification dans les services
+Tests automatisés d’accès croisé sur chaque endpoint
+Auth
+OIDC ; MFA pour Admin ; politique de session ; révocation
+Test expiration, révocation, récupération et élévation de privilèges
+RBAC
+Autorisation côté serveur sur chaque lecture / écriture / export
+Tests négatifs par rôle et par scope
+Chiffrement
+TLS 1.2+ en transit ; chiffrement au repos géré par KMS ; secrets séparés des données
+Scan configuration et revue infra
+Fichiers
+Bucket privé, URL signée courte, scan antivirus, MIME réel, taille max 20 Mo
+Tests fichier malformé, contenu interdit, lien expiré
+Secrets OAuth
+Coffre de secrets ou chiffrement KMS ; scopes minimaux ; rotation / révocation
+Revue des scopes, token jamais dans les logs
+Journaux
+Logs structurés sans CV, email complet, note ou token ; audit des actions sensibles
+Tests anti-PII dans logs
+Applications web
+Protection XSS, CSRF, SSRF, injection SQL, clickjacking, rate limiting, CSP
+SAST / DAST / revue OWASP ASVS niveau 2 cible
+Données en transit
+Validations d’entrée, sanitation HTML, encodage de sortie
+Tests fuzz / injection
+Sauvegardes
+Chiffrées, test de restauration au moins trimestriel
+RPO / RTO mesurés
+Incidents
+Processus incident, triage, confinement, information client selon contrat / RGPD
+Exercice incident annuel
+Audit
+Événements d’admin, exports, suppressions, fusions, transitions et accès aux archives
+Vérifier intégrité, horodatage et restriction de consultation
+5.4 Exigences non fonctionnelles (NFR)
+ID
+Domaine
+Exigence V1
+Mesure / test
+NFR-01
+Disponibilité
+99,5 % mensuel pour l’application hors maintenance annoncée
+Monitoring synthétique multi-région
+NFR-02
+Performance API
+p95 < 500 ms pour lecture liste paginée standard ; p95 < 300 ms pour détail simple, hors fournisseur tiers
+Test de charge avec dataset représentatif
+NFR-03
+Performance UI
+LCP < 2,5 s sur pages clés en conditions réseau définies ; interactions courantes fluides
+Lighthouse + RUM
+NFR-04
+Recherche
+Résultats de recherche standard en < 1 s p95 pour un tenant de 50 000 profils / candidatures
+Benchmark dataset synthétique
+NFR-05
+Scalabilité
+Supporter 500 utilisateurs actifs / tenant et 100 000 profils / tenant sans changement d’architecture majeur
+Test de charge et observation DB
+NFR-06
+Résilience
+Retry exponentiel + jitter pour jobs ; DLQ / file d’échec pour messages non traités
+Test panne provider / Redis
+NFR-07
+Cohérence
+Les mutations métier critiques sont transactionnelles ; événements externes via outbox
+Test crash entre commit et publication
+NFR-08
+Sauvegarde
+RPO cible ≤ 15 min ; RTO cible ≤ 4 h
+Exercice de restauration documenté
+NFR-09
+Accessibilité
+WCAG 2.2 AA sur les parcours essentiels
+Axe + tests clavier / lecteur d’écran
+NFR-10
+Maintenabilité
+TypeScript strict ; couverture indicative ≥ 70 % domaine critique, sans considérer le pourcentage comme unique mesure de qualité
+CI, tests de contrats et revue
+NFR-11
+Observabilité
+Traces corrélées par request / job ID ; alertes sur erreurs, queue backlog et latence
+Dashboard SLO
+NFR-12
+Portabilité
+Export des données client dans un format ouvert, documenté ; API versionnée
+Test export / réimport
+NFR-13
+Internationalisation
+UTC en base ; fuseau IANA en contexte utilisateur ; interface FR / EN prévue
+Tests DST, formats locaux et emails
+NFR-14
+Confidentialité
+Minimisation PII en logs / notifications ; accès strict par rôle
+Test d’inspection des logs / messages
+5.5 Intégrations prioritaires — stratégie et limites
+Intégration
+Priorité
+MVP / V2
+Décision technique et contrainte
+Email transactionnel
+P0
+V1
+Fournisseur abstrait derrière un adapter ; templates versionnés ; webhooks de livraison si disponibles ; ne pas stocker inutilement les corps complets
+Google Calendar
+P1
+V1 (Should)
+OAuth et scopes minimaux ; créer / mettre à jour / annuler événements ; traiter quota et révocation. Les scopes Google sensibles peuvent nécessiter une vérification de l’application [S4].
+Microsoft Outlook / 365 Calendar
+P1
+V1 (Should)
+Microsoft Graph Calendars.ReadWrite selon le cas d’usage ; permissions déléguées privilégiées ; scope d’application uniquement si cas d’usage justifié [S6].
+Slack
+P2
+V1 limitée / V2
+Notifications sans nom, email, CV, note ou motif de refus ; scope chat:write pour envoyer un message en tant qu’application [S7].
+LinkedIn Talent Solutions
+P2
+V2 conditionnelle
+Ne pas scraper. Les API Talent Solutions (RSC / Job Posting / Apply Connect) nécessitent un accès approuvé et des accords ; LinkedIn indique ne plus accepter de nouveaux partenariats Job Posting et oriente vers Apply Connect [S8, S9]. En V1 : URL de diffusion / export simple / suivi manuel de source.
+CSV / Excel
+P0
+V1
+Import / export contrôlé, modèles avec validation, protection contre CSV injection ; pas de synchronisation bidirectionnelle.
+HRIS / SIRH
+P3
+V2
+Connecteur à sélectionner selon demandes clients (Lucca, Workday, Personio, etc.) ; transfert limité aux candidats embauchés et données nécessaires.
+Signature électronique
+P3
+V2
+Connecteur spécialisé ; conserver preuve, version et statut de signature, pas les secrets du fournisseur.
+Contrats d’intégration
+	•	Tous les connecteurs passent par une interface interne (CalendarProvider, EmailProvider, NotificationProvider) indépendante du fournisseur.
+	•	Stocker l’état de synchronisation : pending, synced, retrying, failed, revoked ; conserver la dernière erreur normalisée sans token ni contenu sensible.
+	•	Toute opération d’écriture externe doit être idempotente ; réconcilier l’ID externe avec l’ID interne.
+	•	Les webhooks doivent être authentifiés, signés et dédupliqués ; prévoir une tâche de réconciliation périodique.
+	•	Une panne fournisseur ne doit jamais faire perdre la donnée ATS : l’ATS est maître de la candidature et de l’entretien.
+5.6 API métier initiale (proposition)
+Domaine
+Endpoint exemple
+Verbe
+Règle
+Workspace
+/v1/tenants/{tenantId}/members
+GET / POST
+Admin / permission manage-members
+Jobs
+/v1/jobs
+GET / POST
+Scope tenant ; pagination par curseur
+Job
+/v1/jobs/{jobId}
+GET / PATCH
+Contrôle d’accès à chaque requête
+Publication
+/v1/jobs/{jobId}/publish
+POST
+Idempotent ; validation de complétude
+Applications
+/v1/jobs/{jobId}/applications
+GET / POST
+Créer via site carrière ou rôle interne
+Candidate
+/v1/candidates/{candidateId}
+GET / PATCH
+Tenant + scope ; champs filtrés serveur
+Stage
+/v1/applications/{applicationId}/stage-transitions
+POST
+Motif requis si étape terminale
+Interviews
+/v1/applications/{applicationId}/interviews
+GET / POST
+Date ISO 8601 + timezone
+Scorecards
+/v1/interviews/{interviewId}/scorecards
+POST
+Un interviewer assigné peut soumettre sa propre scorecard
+Analytics
+/v1/analytics/recruitment
+GET
+Agrégation selon scope, aucun détail non autorisé
+Privacy
+/v1/privacy/requests
+POST / GET
+Privacy Admin ; workflow de validation
+Integrations
+/v1/integrations/{provider}/connect
+POST
+OAuth state / CSRF ; scopes documentés
+Les exemples sont indicatifs : les schémas OpenAPI, erreurs, pagination, filtres et règles idempotentes doivent être ajoutés avant implémentation.
+5.7 Risques, dépendances et décisions ouvertes
+Risque / dépendance
+Impact
+Réponse produit / technique
+Accès LinkedIn non garanti
+Diffusion et sourcing retardés
+Ne pas bloquer le MVP ; valider le partenariat avant d’engager le développement de l’API
+Données candidats à caractère personnel
+Risque de non-conformité et de confiance
+DPO / juridique impliqué en discovery ; DPA, notices, rétention, accès et processus DSR dès V1
+IA appliquée au tri de candidatures
+Classification potentielle à haut risque et risque de discrimination
+Exclure scoring / ranking / filtrage ; mettre un gate juridique et gouvernance pour V2
+Adoption du Hiring Manager
+Faible adoption si interface trop complexe
+Espace HM simplifié, notification ciblée, feedback mobile-friendly
+Qualité des données sources
+Doublons et analytics trompeurs
+Source obligatoire ou explicite « Inconnue » ; déduplication non destructive
+Synchronisation calendrier
+Doublons / horaires incorrects
+UTC + timezone ; idempotence ; réconciliation ; statut de sync visible
+Variabilité des processus RH
+Pipeline trop générique ou trop configurable
+1–2 templates par défaut ; configuration par tenant ; analytics basées sur clés d’étape et catégories
+Trop de données / champs personnalisés
+Complexité, faible complétion
+Limiter les champs V1 ; instrumentation de l’utilisation ; gouvernance des champs requis
+Export de données personnelles
+Exfiltration
+Permission explicite, journalisation, export limité, lien expirant
+Décisions à prendre avant le sprint 1
+	•	Politique exacte d’authentification et fournisseur OIDC ; MFA et récupération compte.
+	•	Région d’hébergement UE, sous-traitants et politique de backup.
+	•	Définition contractuelle des rôles RGPD et finalités pour les données importées / sourcées.
+	•	Paramètres de rétention par défaut validés avec un DPO / conseil juridique du marché initial.
+	•	Limite de documents, formats pris en charge, antivirus et service de parsing éventuel.
+	•	Mode d’envoi email et gestion de la boîte de réponse (hors scope V1 ou non).
+	•	Niveau de personnalisation du pipeline autorisé dans le MVP.
+	•	Définition du produit de page carrière : page hébergée simple ou widget intégrable.
+
+Sources de référence (consultées le 29 décembre 2026)
+	•	[S1] CNIL — Référentiel des durées de conservation des données à caractère personnel, Gestion des ressources humaines, document du 2 avril 2026 ; section « Recrutement », table mise à jour au 29 janvier 2026. https://cnil.fr/sites/default/files/2026-04/referentiel_durees_de_conservation_gestion_des_ressources_humaines.pdf
+	•	[S2] Commission européenne — AI Act Service Desk, Employment, cas d’usage à haut risque pour les systèmes de recrutement / sélection, notamment matching, filtrage et classement. https://ai-act-service-desk.ec.europa.eu/fr/node/464
+	•	[S3] Commission européenne — AI Omnibus enters into force, publication du 27 juillet 2026 ; règles Annexe III applicables à partir du 2 décembre 2027. https://digital-strategy.ec.europa.eu/en/news/ai-omnibus-enters-force
+	•	[S4] Google for Developers — OAuth 2.0 Scopes for Google APIs, scopes Calendar et vérification des scopes sensibles. https://developers.google.com/identity/protocols/oauth2/scopes
+	•	[S5] W3C — Web Content Accessibility Guidelines (WCAG) 2.2, recommandation W3C du 12 décembre 2024. https://www.w3.org/TR/WCAG22/
+	•	[S6] Microsoft Learn — Microsoft Graph, Create event, permissions Calendars.ReadWrite et création / mise à jour d’événements. https://learn.microsoft.com/en-us/graph/api/user-post-events
+	•	[S7] Slack Developer Docs — chat:write scope, envoi de messages par une application. https://docs.slack.dev/reference/scopes/chat.write/
+	•	[S8] Microsoft Learn / LinkedIn Talent Solutions — Recruiter System Connect overview, fonctionnalités et accès réservé aux développeurs approuvés / partenaires. https://learn.microsoft.com/en-us/linkedin/talent/recruiter-system-connect
+	•	[S9] Microsoft Learn / LinkedIn Talent Solutions — Job Posting API overview, nouveaux partenariats Job Posting non acceptés ; orientation vers Apply Connect et approbation partenaire. https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview
+Les sources réglementaires et API sont susceptibles d’évoluer. Le Product Owner / DPO / Tech Lead doit revalider les règles et conditions contractuelles avant toute mise en production ou activation d’un connecteur.
+
+Annexe A — Checklist de lancement MVP
+	•	☐ Tenant isolé et tests inter-tenant passants.
+	•	☐ Authentification, invitations, RBAC et désactivation de compte vérifiés.
+	•	☐ Offre brouillon → publiée → suspendue / clôturée opérationnelle.
+	•	☐ Formulaire public, accusé de réception et notice de confidentialité validés.
+	•	☐ Ajout manuel, dépôt CV, scan de fichiers et déduplication non destructive testés.
+	•	☐ Candidate distinct d’Application ; pipeline et historique de transitions complets.
+	•	☐ Commentaires, assignations, scorecards et permissions vérifiés.
+	•	☐ Planification des entretiens et comportement en cas d’échec fournisseur validés.
+	•	☐ Templates email, états d’envoi et historique testés.
+	•	☐ Dashboard KPI et définitions métriques documentés.
+	•	☐ Export CSV limité, expirant et journalisé.
+	•	☐ Règles de conservation, archive restreinte, vivier et workflow DSR configurés.
+	•	☐ Logs sans PII excessive ; audit log ; sauvegarde et restauration testées.
+	•	☐ WCAG 2.2 AA vérifiée sur les parcours critiques.
+	•	☐ APM, alerting, runbook, rollback et support opérationnel disponibles.
+	•	☐ DPA, sous-traitants, notice et contrats fournisseurs validés.
+Annexe B — Événements analytiques à instrumenter
+tenant.created, member.invited, member.activated, job.created, job.published, job.closed, application.created, candidate.created, candidate.merged, application.stage_changed, comment.created, scorecard.started, scorecard.submitted, interview.scheduled, interview.rescheduled, interview.cancelled, communication.sent, communication.failed, offer.created, offer.sent, offer.accepted, offer.declined, privacy.request.created, privacy.request.completed, retention.job.executed, integration.connected, integration.revoked, export.generated.
+Chaque événement doit inclure tenant_id, actor_id (si disponible), resource_type, resource_id, occurred_at UTC, request_id, source et schema_version. Ne pas envoyer de nom, email, CV, texte de commentaire ou contenu de scorecard dans l’outil d’analytics produit.

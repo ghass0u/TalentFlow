@@ -1,0 +1,17 @@
+{
+  "name": "talentflow",
+  "private": true,
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @talentflow/shared build && pnpm --parallel --filter @talentflow/shared --filter @talentflow/api --filter @talentflow/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm --filter @talentflow/shared build && pnpm -r typecheck",
+    "test": "pnpm --filter @talentflow/shared build && pnpm -r test",
+    "db:generate": "pnpm --filter @talentflow/api db:generate",
+    "db:migrate": "pnpm --filter @talentflow/api db:migrate",
+    "db:reset": "pnpm --filter @talentflow/api db:reset"
+  }
+}

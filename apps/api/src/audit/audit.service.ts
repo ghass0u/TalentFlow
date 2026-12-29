@@ -1,0 +1,47 @@
+import { Injectable } from '@nestjs/common';
+import { newId } from '../common/ids';
+import type { DbExecutor } from '../db/db.service';
+import { auditEvents } from '../db/schema';
+
+export type AuditAction =
+  | 'tenant.created'
+  | 'tenant.settings_updated'
+  | 'member.invited'
+  | 'member.invitation_resent'
+  | 'member.invitation_revoked'
+  | 'member.activated'
+  | 'member.role_changed'
+  | 'member.disabled'
+  | 'member.enabled'
+  | 'permission.denied';
+
+export interface AuditEntry {
+  tenantId: string;
+  actorId: string | null;
+  action: AuditAction;
+  resourceType: string;
+  resourceId?: string | null;
+  /** Pas d'email complet, de token, de CV ni de note (PRD §5.3). */
+  metadata?: Record<string, unknown>;
+  requestId?: string | null;
+}
+
+/**
+ * Écrit dans le journal immuable. Doit être appelé avec la transaction de la
+ * mutation métier pour que l'audit et la mutation soient atomiques.
+ */
+@Injectable()
+export class AuditService {
+  async record(db: DbExecutor, entry: AuditEntry): Promise<void> {
+    await db.insert(auditEvents).values({
+      id: newId(),
+      tenantId: entry.tenantId,
+      actorId: entry.actorId,
+      action: entry.action,
+      resourceType: entry.resourceType,
+      resourceId: entry.resourceId ?? null,
+      metadata: entry.metadata ?? {},
+      requestId: entry.requestId ?? null,
+    });
+  }
+}
