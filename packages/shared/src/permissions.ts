@@ -46,6 +46,17 @@ export const PERMISSIONS = {
   'scorecards.reopen': ['admin', 'recruiter'],
   'email_templates.manage': ['admin', 'recruiter'],
   'emails.send': ['admin', 'recruiter'],
+
+  // Lot 3 — pilotage et conformité.
+  /** Hiring Manager limité aux offres de son scope. */
+  'analytics.read': ['admin', 'recruiter', 'hiring_manager'],
+  'exports.create': ['admin', 'recruiter'],
+  'automations.manage': ['admin', 'recruiter'],
+  /** Écart assumé : le rôle « Privacy Admin » du PRD est porté par l'Admin. */
+  'privacy.manage': ['admin'],
+  /** Le Recruteur suit les statuts et enregistre les demandes (« exécution assistée »). */
+  'privacy.read': ['admin', 'recruiter'],
+  'privacy.requests.create': ['admin', 'recruiter'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

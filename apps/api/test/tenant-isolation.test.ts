@@ -149,7 +149,7 @@ describe("Journal d'audit immuable", () => {
       WHERE p.proname = 'forbid_mutation' AND NOT t.tgisinternal
         AND (t.tgtype & 8) <> 0 AND (t.tgtype & 16) <> 0`);
     const protectedTables = rows.map((r) => r.table);
-    for (const table of ['interview_events', 'scorecard_events', 'scorecard_templates', 'application_stage_history', 'audit_events']) {
+    for (const table of ['interview_events', 'scorecard_events', 'scorecard_templates', 'application_stage_history', 'audit_events', 'privacy_notices', 'privacy_request_events']) {
       expect(protectedTables, table).toContain(table);
     }
   });

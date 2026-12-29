@@ -7,5 +7,6 @@ process.env.DATABASE_URL = 'postgres://talentflow_app:talentflow_app@localhost:5
 process.env.DATABASE_OWNER_URL = 'postgres://talentflow_owner:talentflow_owner@localhost:5432/talentflow_test';
 process.env.WEB_ORIGIN = 'http://localhost:3000';
 process.env.OUTBOX_POLLING = 'off';
+process.env.SCHEDULER = 'off';
 process.env.AUTH_RATE_LIMIT_PER_MINUTE = '10000';
 process.env.STORAGE_DIR = join(tmpdir(), 'talentflow-test-storage');

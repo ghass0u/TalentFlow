@@ -8,7 +8,7 @@ import { applications, candidatePrivacyRecords, candidates, idempotencyKeys, job
 import type { UploadedFile } from '../files/file-validation';
 import { OutboxService } from '../outbox/outbox.service';
 import { ApplicationFactory } from './application-factory';
-import { DEFAULT_PRIVACY_NOTICE_VERSION, defaultPrivacyNotice } from './defaults';
+import { PrivacyService } from '../governance/privacy.service';
 import { DocumentsService } from './documents.service';
 
 const toPublicSummary = (j: typeof jobs.$inferSelect): PublicJobSummaryDto => ({
@@ -33,6 +33,7 @@ export class CareersService {
     private readonly documents: DocumentsService,
     private readonly applicationFactory: ApplicationFactory,
     private readonly outbox: OutboxService,
+    private readonly privacy: PrivacyService,
   ) {}
 
   async careersPage(tenantSlug: string): Promise<CareersPageDto> {
@@ -46,6 +47,7 @@ export class CareersService {
 
   async job(tenantSlug: string, publicSlug: string): Promise<PublicJobDto> {
     const { tenant, job } = await this.resolve(tenantSlug, publicSlug);
+    const notice = await this.db.withTenant(tenant.id, (tx) => this.privacy.currentNotice(tx, tenant.id, tenant.name));
     return {
       ...toPublicSummary(job),
       description: job.description,
@@ -56,7 +58,7 @@ export class CareersService {
       salaryPeriod: job.salaryPeriod,
       organizationName: tenant.name,
       acceptingApplications: job.status === 'open',
-      privacyNotice: { version: DEFAULT_PRIVACY_NOTICE_VERSION, text: defaultPrivacyNotice(tenant.name) },
+      privacyNotice: { version: notice.reference, text: notice.body },
     };
   }
 
@@ -77,6 +79,7 @@ export class CareersService {
     const cv = await this.documents.prepare(file);
 
     await this.db.withTenant(tenant.id, async (tx) => {
+      const notice = await this.privacy.currentNotice(tx, tenant.id, tenant.name);
       // La relecture verrouillée garantit le refus si l'offre vient d'être fermée (onglet resté ouvert).
       const [fresh] = await tx.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, job.id)).for('share');
       if (fresh?.status !== 'open') throw new AppError(409, 'JOB_NOT_ACCEPTING', 'Cette offre n’accepte plus de candidatures.');
@@ -119,6 +122,9 @@ export class CareersService {
           );
         // Déjà candidat·e sur cette offre : succès silencieux, sans doublon ni information divulguée.
         if (active) return;
+        // Nouvelle candidature d'un dossier archivé : le profil revient en base active ;
+        // les anciennes candidatures restent archivées.
+        await tx.update(candidates).set({ archivedAt: null, updatedAt: new Date() }).where(eq(candidates.id, candidateId));
       }
 
       const applicationId = await this.applicationFactory.create(tx, {
@@ -137,7 +143,7 @@ export class CareersService {
         applicationId,
         collectionSource: 'careers_page',
         infoStatus: 'informed',
-        noticeVersion: DEFAULT_PRIVACY_NOTICE_VERSION,
+        noticeVersion: notice.reference,
         noticeAt: new Date(),
         poolConsent: input.poolConsent ?? false,
       });

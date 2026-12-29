@@ -125,8 +125,8 @@ export class CandidatesService {
         .select({
           candidate: candidates,
           applicationsCount: this.access.isTenantWide(auth)
-            ? sql<number>`(SELECT count(*)::int FROM ${applications} a WHERE a.candidate_id = "candidates"."id")`
-            : sql<number>`(SELECT count(*)::int FROM ${applications} a JOIN ${jobs} j ON j.id = a.job_id WHERE a.candidate_id = "candidates"."id" AND j.hiring_manager_id = ${auth.userId})`,
+            ? sql<number>`(SELECT count(*)::int FROM ${applications} a WHERE a.candidate_id = "candidates"."id" AND a.archived_at IS NULL)`
+            : sql<number>`(SELECT count(*)::int FROM ${applications} a JOIN ${jobs} j ON j.id = a.job_id WHERE a.candidate_id = "candidates"."id" AND a.archived_at IS NULL AND j.hiring_manager_id = ${auth.userId})`,
         })
         .from(candidates)
         .where(and(...conditions))
@@ -456,7 +456,7 @@ export class CandidatesService {
       .innerJoin(jobs, eq(jobs.id, applications.jobId))
       .innerJoin(jobStages, eq(jobStages.id, applications.currentStageId))
       .leftJoin(sources, eq(sources.id, applications.sourceId))
-      .where(and(eq(applications.candidateId, candidateId), this.access.jobScope(auth)))
+      .where(and(eq(applications.candidateId, candidateId), isNull(applications.archivedAt), this.access.jobScope(auth)))
       .orderBy(desc(applications.appliedAt));
     const visibleApplicationIds = appRows.map((r) => r.application.id);
 

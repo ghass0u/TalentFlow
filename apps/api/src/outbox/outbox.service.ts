@@ -41,7 +41,18 @@ export type OutboxMessage =
       payload: { applicationId: string; jobId: string; fromStageId: string | null; toStageId: string };
     }
   | { type: 'event.interview_scheduled' | 'event.interview_rescheduled' | 'event.interview_cancelled'; payload: { interviewId: string; applicationId: string } }
-  | { type: 'event.scorecard_submitted'; payload: { scorecardId: string; interviewId: string; applicationId: string } };
+  | { type: 'event.scorecard_submitted'; payload: { scorecardId: string; interviewId: string; applicationId: string } }
+  /** Lot 3 — tâches internes. */
+  | { type: 'automation.execute'; payload: { runId: string } }
+  | { type: 'export.generate'; payload: { exportId: string } }
+  /** Suppression de fichiers après effacement RGPD (hors transaction : effet externe). */
+  | { type: 'storage.delete'; payload: { keys: string[] } }
+  | {
+      type: 'email.scorecard_reminder';
+      payload: { to: string; name: string; candidateName: string; jobTitle: string; interviewId: string; startAt: string; timezone: string };
+    }
+  | { type: 'email.notification'; payload: { to: string; name: string; title: string; body: string | null; link: string | null } }
+  | { type: 'email.privacy_notice'; payload: { to: string; firstName: string; organizationName: string; notice: string } };
 
 /** Message prêt à envoyer à un candidat, résolu depuis `communications` par le processeur. */
 export interface CandidateEmail {
@@ -59,12 +70,15 @@ export const REDACTED_FIELDS = ['token', 'to', 'firstName', 'name', 'candidateNa
  */
 @Injectable()
 export class OutboxService {
-  async enqueue(db: DbExecutor, tenantId: string | null, message: OutboxMessage): Promise<void> {
+  async enqueue(db: DbExecutor, tenantId: string | null, message: OutboxMessage, opts: { availableAt?: Date } = {}): Promise<string> {
+    const id = newId();
     await db.insert(outboxEvents).values({
-      id: newId(),
+      id,
       tenantId,
       type: message.type,
       payload: message.payload,
+      ...(opts.availableAt ? { availableAt: opts.availableAt } : {}),
     });
+    return id;
   }
 }

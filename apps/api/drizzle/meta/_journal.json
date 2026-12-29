@@ -43,6 +43,20 @@
       "when": 1798572604320,
       "tag": "0005_collaboration_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798584289908,
+      "tag": "0006_governance",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798584290074,
+      "tag": "0007_governance_rls",
+      "breakpoints": true
     }
   ]
 }

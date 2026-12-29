@@ -41,6 +41,26 @@ export class DbService implements OnModuleDestroy {
     });
   }
 
+  /**
+   * Exécute `fn` si le verrou consultatif de session est libre (une seule
+   * instance à la fois pour les tâches planifiées). Retourne false sinon.
+   */
+  async withAdvisoryLock(key: number, fn: () => Promise<void>): Promise<boolean> {
+    const client = await this.ownerPool.connect();
+    try {
+      const { rows } = await client.query<{ ok: boolean }>('SELECT pg_try_advisory_lock($1) AS ok', [key]);
+      if (!rows[0]?.ok) return false;
+      try {
+        await fn();
+      } finally {
+        await client.query('SELECT pg_advisory_unlock($1)', [key]);
+      }
+      return true;
+    } finally {
+      client.release();
+    }
+  }
+
   async onModuleDestroy() {
     await Promise.all([this.appPool.end(), this.ownerPool.end()]);
   }

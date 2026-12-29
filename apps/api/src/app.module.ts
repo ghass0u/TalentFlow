@@ -49,6 +49,26 @@ import { TeamService } from './collaboration/team.service';
 import { DocumentsService } from './recruiting/documents.service';
 import { JobsService } from './recruiting/jobs.service';
 import { PipelineService } from './recruiting/pipeline.service';
+import { AnalyticsService } from './governance/analytics.service';
+import { AnonymizationService } from './governance/anonymization.service';
+import { AuditLogService } from './governance/audit-log.service';
+import { AutomationsService } from './governance/automations.service';
+import {
+  AnalyticsController,
+  AuditController,
+  AutomationsController,
+  ExportsController,
+  NotificationsController,
+  PrivacyController,
+  PrivacyRequestsController,
+} from './governance/controllers';
+import { ExportsService } from './governance/exports.service';
+import { NotificationsService } from './governance/notifications.service';
+import { PrivacyRequestsService } from './governance/privacy-requests.service';
+import { PrivacyService } from './governance/privacy.service';
+import { RemindersService } from './governance/reminders.service';
+import { RetentionService } from './governance/retention.service';
+import { SchedulerService } from './governance/scheduler.service';
 
 /** Socle partagé : configuration, base, audit, outbox, sessions. */
 @Global()
@@ -92,6 +112,13 @@ class CoreModule {}
     InterviewsController,
     ScorecardsController,
     EmailTemplatesController,
+    AnalyticsController,
+    ExportsController,
+    NotificationsController,
+    AutomationsController,
+    PrivacyRequestsController,
+    PrivacyController,
+    AuditController,
   ],
   providers: [
     AuthService,
@@ -112,6 +139,17 @@ class CoreModule {}
     ApplicationsService,
     CandidatesService,
     CareersService,
+    NotificationsService,
+    AnalyticsService,
+    ExportsService,
+    AutomationsService,
+    RemindersService,
+    AnonymizationService,
+    PrivacyService,
+    PrivacyRequestsService,
+    RetentionService,
+    AuditLogService,
+    SchedulerService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     // Ordre d'exécution : CSRF → session → permission.
     { provide: APP_GUARD, useClass: CsrfGuard },

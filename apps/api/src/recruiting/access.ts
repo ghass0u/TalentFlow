@@ -46,6 +46,11 @@ export class RecruitingAccess {
 
   /** Entretiens visibles : tout le tenant, les offres du HM, ou ceux auxquels on participe. */
   interviewScope(auth: AuthContext): SQL {
+    const notArchived = sql`EXISTS (SELECT 1 FROM applications a WHERE a.id = "interviews"."application_id" AND a.archived_at IS NULL)`;
+    return sql`(${notArchived} AND ${this.interviewAccess(auth)})`;
+  }
+
+  private interviewAccess(auth: AuthContext): SQL {
     if (this.isTenantWide(auth)) return sql`true`;
     const participant = sql`EXISTS (SELECT 1 FROM interview_participants ip
       WHERE ip.interview_id = "interviews"."id" AND ip.user_id = ${auth.userId})`;
@@ -77,14 +82,15 @@ export class RecruitingAccess {
       .select({ application: applications, job: jobs, inJobScope: sql<boolean>`${this.jobScope(auth)}` })
       .from(applications)
       .innerJoin(jobs, eq(jobs.id, applications.jobId))
-      .where(and(eq(applications.id, applicationId), sql`(${this.jobScope(auth)} OR ${participant})`))
+      .where(and(eq(applications.id, applicationId), isNull(applications.archivedAt), sql`(${this.jobScope(auth)} OR ${participant})`))
       .limit(1);
     if (!row) throw Errors.notFound();
     return row;
   }
 
   candidateScope(auth: AuthContext): SQL {
-    const notMerged = isNull(candidates.mergedIntoId);
+    // Hors base active : profils fusionnés et dossiers archivés (archive probatoire, accès via la conformité).
+    const notMerged = and(isNull(candidates.mergedIntoId), isNull(candidates.archivedAt))!;
     if (this.isTenantWide(auth)) return notMerged;
     if (auth.role === 'hiring_manager') {
       return and(
@@ -123,7 +129,7 @@ export class RecruitingAccess {
       .select({ application: applications, job: jobs })
       .from(applications)
       .innerJoin(jobs, eq(jobs.id, applications.jobId))
-      .where(and(eq(applications.id, applicationId), this.jobScope(auth)))
+      .where(and(eq(applications.id, applicationId), isNull(applications.archivedAt), this.jobScope(auth)))
       .limit(1);
     const [row] = opts.forUpdate ? await query.for('update', { of: applications }) : await query;
     if (!row) throw Errors.notFound();

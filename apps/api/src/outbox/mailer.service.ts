@@ -205,6 +205,46 @@ export class MailerService {
           html: layout(`Rejoignez ${organizationName}`, paragraphs, { label: "Accepter l'invitation", url }),
         };
       }
+      case 'email.scorecard_reminder': {
+        const p = message.payload;
+        const url = `${web}/app/interviews/${p.interviewId}`;
+        const paragraphs = [
+          `Bonjour ${p.name},`,
+          `Votre évaluation de l’entretien avec ${p.candidateName} (${p.jobTitle}) du ${formatInZone(p.startAt, p.timezone)} est attendue.`,
+          'Elle permet à l’équipe de prendre sa décision sur des éléments partagés.',
+        ];
+        return {
+          to: p.to,
+          subject: `Évaluation attendue : ${p.candidateName} — ${p.jobTitle}`,
+          text: `${paragraphs.join('\n\n')}\n\n${url}`,
+          html: layout('Évaluation attendue', paragraphs, { label: 'Remplir l’évaluation', url }),
+        };
+      }
+      case 'email.notification': {
+        const p = message.payload;
+        const url = p.link ? `${web}${p.link}` : `${web}/app/notifications`;
+        const paragraphs = [`Bonjour ${p.name},`, p.title, ...(p.body ? [p.body] : [])];
+        return {
+          to: p.to,
+          subject: p.title,
+          text: `${paragraphs.join('\n\n')}\n\n${url}`,
+          html: layout(p.title, paragraphs, { label: 'Ouvrir TalentFlow', url }),
+        };
+      }
+      case 'email.privacy_notice': {
+        const p = message.payload;
+        const paragraphs = [
+          `Bonjour ${p.firstName},`,
+          `${p.organizationName} a reçu vos informations professionnelles dans le cadre d’un recrutement. Voici comment elles sont traitées :`,
+          ...p.notice.split(/\n{2,}/),
+        ];
+        return {
+          to: p.to,
+          subject: `Information sur le traitement de vos données — ${p.organizationName}`,
+          text: paragraphs.join('\n\n'),
+          html: layout('Vos données de candidature', paragraphs, undefined, false),
+        };
+      }
       default:
         return null;
     }

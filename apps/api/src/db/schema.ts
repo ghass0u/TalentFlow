@@ -298,6 +298,16 @@ export const candidates = pgTable(
     linkedinUrl: text('linkedin_url'),
     /** Profil fusionné dans un autre : conservé pour audit et correction, exclu des listes. */
     mergedIntoId: uuid('merged_into_id'),
+    /** Lot 3 — conservation : hors base active (archive probatoire à accès restreint). */
+    archivedAt: ts('archived_at'),
+    anonymizedAt: ts('anonymized_at'),
+    /** Vivier : date limite de conservation calculée depuis le dernier contact. */
+    poolUntil: ts('pool_until'),
+    /** Gel légal (litige…) : bloque toute purge tant qu'il est posé. */
+    legalHoldReason: text('legal_hold_reason'),
+    legalHoldAt: ts('legal_hold_at'),
+    /** Limitation du traitement (droit RGPD) : plus d'emails ni d'automatisations. */
+    restrictedAt: ts('restricted_at'),
     version: integer('version').notNull().default(0),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -368,6 +378,8 @@ export const applications = pgTable(
     stageEnteredAt: ts('stage_entered_at').notNull().defaultNow(),
     closedAt: ts('closed_at'),
     outcomeReason: text('outcome_reason'),
+    /** Lot 3 : candidature non retenue passée en archive probatoire (hors base active). */
+    archivedAt: ts('archived_at'),
     version: integer('version').notNull().default(0),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -624,4 +636,212 @@ export const communications = pgTable(
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [index('communications_application_idx').on(t.applicationId, t.createdAt)],
+);
+
+// ─── Pilotage et conformité (Lot 3) ───────────────────────────────────────────
+
+/** Export CSV (US-09.2) : fichier temporaire, téléchargeable par son seul demandeur. */
+export const exportsTable = pgTable(
+  'exports',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    requestedBy: uuid('requested_by').notNull().references(() => users.id),
+    kind: text('kind', { enum: ['applications'] }).notNull().default('applications'),
+    filters: jsonb('filters').$type<Record<string, unknown>>().notNull(),
+    includeContact: boolean('include_contact').notNull().default(false),
+    status: text('status', { enum: ['pending', 'ready', 'failed', 'expired'] }).notNull().default('pending'),
+    rowCount: integer('row_count'),
+    storageKey: text('storage_key'),
+    expiresAt: ts('expires_at'),
+    completedAt: ts('completed_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('exports_user_idx').on(t.tenantId, t.requestedBy, t.createdAt)],
+);
+
+/** Notifications dans l'application. `dedupe_key` évite les doublons (rappels, échéances). */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    body: text('body'),
+    link: text('link'),
+    dedupeKey: text('dedupe_key'),
+    readAt: ts('read_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('notifications_user_idx').on(t.tenantId, t.userId, t.createdAt),
+    uniqueIndex('notifications_dedupe_uq').on(t.tenantId, t.userId, t.dedupeKey).where(sql`dedupe_key IS NOT NULL`),
+  ],
+);
+
+export const automationRules = pgTable(
+  'automation_rules',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    name: text('name').notNull(),
+    trigger: text('trigger').notNull(),
+    conditions: jsonb('conditions').$type<{ jobId: string | null; stageCategory: string | null; sourceKey: string | null }>().notNull(),
+    action: jsonb('action').$type<Record<string, unknown>>().notNull(),
+    delayMinutes: integer('delay_minutes').notNull().default(0),
+    status: text('status', { enum: ['draft', 'active', 'inactive'] }).notNull().default('draft'),
+    version: integer('version').notNull().default(1),
+    activatedAt: ts('activated_at'),
+    createdBy: uuid('created_by').references(() => users.id),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('automation_rules_tenant_idx').on(t.tenantId, t.status, t.trigger)],
+);
+
+/** Une exécution par règle et par événement (idempotence US-10.1). */
+export const automationRuns = pgTable(
+  'automation_runs',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    ruleId: uuid('rule_id').notNull().references(() => automationRules.id),
+    ruleVersion: integer('rule_version').notNull(),
+    eventId: uuid('event_id').notNull(),
+    applicationId: uuid('application_id').references(() => applications.id),
+    /** Entretien concerné (déclencheur « entretien planifié ») pour les variables {{entretien.*}}. */
+    interviewId: uuid('interview_id').references(() => interviews.id),
+    status: text('status', { enum: ['scheduled', 'executed', 'skipped', 'failed'] }).notNull(),
+    detail: text('detail'),
+    executedAt: ts('executed_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('automation_runs_rule_event_uq').on(t.ruleId, t.eventId),
+    index('automation_runs_tenant_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+export const reminderSettings = pgTable('reminder_settings', {
+  tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id),
+  enabled: boolean('enabled').notNull().default(true),
+  delayHours: integer('delay_hours').notNull().default(24),
+  businessDaysOnly: boolean('business_days_only').notNull().default(true),
+  intervalHours: integer('interval_hours').notNull().default(24),
+  maxReminders: integer('max_reminders').notNull().default(3),
+  sendEmail: boolean('send_email').notNull().default(false),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Suivi anti-spam des rappels d'évaluation : un compteur par entretien et par évaluateur. */
+export const scorecardReminders = pgTable(
+  'scorecard_reminders',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    interviewId: uuid('interview_id').notNull().references(() => interviews.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    count: integer('count').notNull().default(0),
+    lastSentAt: ts('last_sent_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('scorecard_reminders_uq').on(t.interviewId, t.userId)],
+);
+
+/** Notices de confidentialité publiées (append-only) : la version est tracée à chaque collecte. */
+export const privacyNotices = pgTable(
+  'privacy_notices',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    version: integer('version').notNull(),
+    body: text('body').notNull(),
+    publishedBy: uuid('published_by').references(() => users.id),
+    publishedAt: ts('published_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('privacy_notices_version_uq').on(t.tenantId, t.version)],
+);
+
+export const privacySettings = pgTable('privacy_settings', {
+  tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id),
+  activeGraceDays: integer('active_grace_days').notNull().default(30),
+  archiveYears: integer('archive_years').notNull().default(5),
+  poolMonths: integer('pool_months').notNull().default(24),
+  hiredMonths: integer('hired_months').notNull().default(6),
+  purgeMode: text('purge_mode', { enum: ['review', 'automatic'] }).notNull().default('review'),
+  requestDueDays: integer('request_due_days').notNull().default(30),
+  version: integer('version').notNull().default(0),
+  lastRunAt: ts('last_run_at'),
+  lastRunSummary: jsonb('last_run_summary').$type<Record<string, number>>(),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Échéance de conservation à traiter par le Privacy Admin (mode « revue »). */
+export const retentionTasks = pgTable(
+  'retention_tasks',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    candidateId: uuid('candidate_id').notNull().references(() => candidates.id),
+    kind: text('kind', { enum: ['pool_expired', 'archive_expired', 'hired_expired'] }).notNull(),
+    dueAt: ts('due_at').notNull(),
+    status: text('status', { enum: ['pending', 'done', 'dismissed'] }).notNull().default('pending'),
+    note: text('note'),
+    resolvedBy: uuid('resolved_by').references(() => users.id),
+    resolvedAt: ts('resolved_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('retention_tasks_pending_uq').on(t.candidateId, t.kind).where(sql`status = 'pending'`),
+    index('retention_tasks_tenant_idx').on(t.tenantId, t.status, t.dueAt),
+  ],
+);
+
+/** Demande d'exercice de droits (US-11.2). */
+export const privacyRequests = pgTable(
+  'privacy_requests',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    candidateId: uuid('candidate_id').references(() => candidates.id),
+    type: text('type', { enum: ['access', 'rectification', 'erasure', 'restriction', 'opposition'] }).notNull(),
+    status: text('status', { enum: ['received', 'verified', 'completed', 'rejected'] }).notNull().default('received'),
+    requesterName: text('requester_name').notNull(),
+    requesterEmail: citext('requester_email').notNull(),
+    details: text('details'),
+    receivedAt: ts('received_at').notNull(),
+    dueAt: ts('due_at').notNull(),
+    identityMethod: text('identity_method'),
+    outcome: text('outcome', { enum: ['anonymize', 'exception', 'done'] }),
+    resolution: text('resolution'),
+    processorsNotified: boolean('processors_notified').notNull().default(false),
+    accessExportKey: text('access_export_key'),
+    createdBy: uuid('created_by').references(() => users.id),
+    completedBy: uuid('completed_by').references(() => users.id),
+    completedAt: ts('completed_at'),
+    version: integer('version').notNull().default(0),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('privacy_requests_tenant_idx').on(t.tenantId, t.status, t.dueAt)],
+);
+
+/** Preuve de traitement d'une demande (append-only). */
+export const privacyRequestEvents = pgTable(
+  'privacy_request_events',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    requestId: uuid('request_id').notNull().references(() => privacyRequests.id),
+    type: text('type').notNull(),
+    note: text('note'),
+    actorId: uuid('actor_id').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('privacy_request_events_idx').on(t.requestId, t.createdAt)],
 );

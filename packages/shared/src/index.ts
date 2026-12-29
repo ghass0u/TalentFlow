@@ -6,3 +6,5 @@ export * from './recruiting';
 export * from './recruiting-types';
 export * from './collaboration';
 export * from './collaboration-types';
+export * from './governance';
+export * from './governance-types';

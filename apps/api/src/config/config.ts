@@ -12,6 +12,8 @@ const envSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(168),
   /** Désactivé en test : les tests déclenchent le traitement de l'outbox explicitement. */
   OUTBOX_POLLING: z.enum(['on', 'off']).default('on'),
+  /** Tâches planifiées (rappels, conservation, nettoyage des exports). Désactivées dans les tests. */
+  SCHEDULER: z.enum(['on', 'off']).default('on'),
   AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
   /** Dossier des fichiers candidats (stockage objet simulé en local). */
   STORAGE_DIR: z.string().default('storage'),

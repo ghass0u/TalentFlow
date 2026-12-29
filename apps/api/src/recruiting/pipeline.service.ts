@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, count, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
   REJECTION_REASONS,
@@ -184,7 +184,7 @@ export class PipelineService {
   }
 
   private filterConditions(jobId: string, f: ApplicationFilters): SQL {
-    const conditions: (SQL | undefined)[] = [eq(applications.jobId, jobId)];
+    const conditions: (SQL | undefined)[] = [eq(applications.jobId, jobId), isNull(applications.archivedAt)];
     if (f.stageIds?.length) conditions.push(inArray(applications.currentStageId, f.stageIds));
     if (f.sourceIds?.length) conditions.push(inArray(applications.sourceId, f.sourceIds));
     if (f.ownerIds?.length) conditions.push(inArray(applications.ownerId, f.ownerIds));

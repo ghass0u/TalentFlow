@@ -40,7 +40,28 @@ export type AuditAction =
   | 'comment.deleted'
   | 'email_template.created'
   | 'email_template.updated'
-  | 'email.queued';
+  | 'email.queued'
+  | 'export.generated'
+  | 'export.downloaded'
+  | 'automation_rule.created'
+  | 'automation_rule.updated'
+  | 'automation_rule.activated'
+  | 'automation_rule.deactivated'
+  | 'reminder_settings.updated'
+  | 'privacy_notice.published'
+  | 'privacy_settings.updated'
+  | 'privacy.candidate_informed'
+  | 'privacy.legal_hold_set'
+  | 'privacy.legal_hold_released'
+  | 'privacy.request.created'
+  | 'privacy.request.verified'
+  | 'privacy.request.completed'
+  | 'privacy.request.rejected'
+  | 'privacy.access_export'
+  | 'candidate.anonymized'
+  | 'retention.job.executed'
+  | 'retention.task.dismissed'
+  | 'archive.accessed';
 
 export interface AuditEntry {
   tenantId: string;

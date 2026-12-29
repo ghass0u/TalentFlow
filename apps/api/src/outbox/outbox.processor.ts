@@ -9,6 +9,9 @@ const MAX_ATTEMPTS = 8;
 const BATCH_SIZE = 20;
 const POLL_INTERVAL_MS = 1000;
 
+/** Gestionnaire enregistré par un module métier (automatisations, exports…). */
+export type OutboxHandler = (tx: Tx, tenantId: string | null, message: OutboxMessage, eventId: string) => Promise<void>;
+
 interface OutboxRow extends Record<string, unknown> {
   id: string;
   tenant_id: string | null;
@@ -29,6 +32,12 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
   private readonly logger = new Logger(OutboxProcessor.name);
   private timer?: NodeJS.Timeout;
   private running = false;
+  /** Gestionnaires par préfixe de type (« event. », « automation. »…), appelés dans l'ordre d'inscription. */
+  private readonly handlers: { prefix: string; fn: OutboxHandler }[] = [];
+
+  register(prefix: string, fn: OutboxHandler) {
+    this.handlers.push({ prefix, fn });
+  }
 
   constructor(
     private readonly db: DbService,
@@ -71,7 +80,7 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
       let ok = 0;
       for (const row of rows) {
         try {
-          await this.handle(tx, row.tenant_id, { type: row.type, payload: row.payload } as OutboxMessage);
+          await this.handle(tx, row.tenant_id, { type: row.type, payload: row.payload } as OutboxMessage, row.id);
           const redacted = Object.fromEntries(
             Object.entries(row.payload).filter(([k]) => !(REDACTED_FIELDS as readonly string[]).includes(k)),
           );
@@ -104,7 +113,12 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
     });
   }
 
-  private async handle(tx: Tx, tenantId: string | null, message: OutboxMessage): Promise<void> {
+  private async handle(tx: Tx, tenantId: string | null, message: OutboxMessage, eventId: string): Promise<void> {
+    const registered = this.handlers.filter((h) => message.type.startsWith(h.prefix));
+    if (registered.length) {
+      for (const h of registered) await h.fn(tx, tenantId, message, eventId);
+      return;
+    }
     if (message.type === 'email.candidate_message') {
       await this.sendCandidateMessage(tx, tenantId, message.payload.communicationId);
       return;
@@ -114,7 +128,7 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
       return;
     }
     if (message.type.startsWith('event.')) {
-      // Aucun consommateur avant le moteur d'automatisations (Lot 3) : l'événement est conservé, marqué traité.
+      // Événement sans consommateur inscrit : conservé, marqué traité.
       return;
     }
     throw new Error(`Type d'événement inconnu : ${message.type}`);

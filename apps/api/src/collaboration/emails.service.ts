@@ -16,7 +16,7 @@ import type { AuthContext } from '../auth/session.service';
 import { AppError, Errors } from '../common/errors';
 import { newId } from '../common/ids';
 import { DbService, type Tx } from '../db/db.service';
-import { candidates, communications, emailTemplates, idempotencyKeys, interviews, tenants, users } from '../db/schema';
+import { applications, candidates, communications, emailTemplates, idempotencyKeys, interviews, jobs, tenants, users } from '../db/schema';
 import { OutboxService } from '../outbox/outbox.service';
 import { RecruitingAccess } from '../recruiting/access';
 import { ensureEmailTemplates } from './defaults';
@@ -172,15 +172,86 @@ export class EmailsService {
     });
   }
 
+  /**
+   * Email envoyé par une automatisation (US-10.1) : mêmes garde-fous que l'envoi
+   * manuel (adresse, modèle actif, variables résolues), plus le respect d'une
+   * limitation de traitement. Aucun expéditeur humain : la signature est celle du
+   * recruteur responsable de la candidature.
+   */
+  async queueAutomated(
+    tx: Tx,
+    tenantId: string,
+    applicationId: string,
+    templateId: string,
+    meta: { ruleId: string; runId: string },
+    interviewId: string | null = null,
+  ): Promise<{ communicationId: string } | { blocked: string }> {
+    const [row] = await tx
+      .select({ application: applications, job: jobs, restrictedAt: candidates.restrictedAt, archivedAt: applications.archivedAt })
+      .from(applications)
+      .innerJoin(jobs, eq(jobs.id, applications.jobId))
+      .innerJoin(candidates, eq(candidates.id, applications.candidateId))
+      .where(eq(applications.id, applicationId));
+    if (!row) return { blocked: 'Candidature introuvable.' };
+    if (row.restrictedAt) return { blocked: 'Traitement limité à la demande du candidat : aucun email automatique.' };
+    if (row.archivedAt) return { blocked: 'Candidature archivée.' };
+    const [template] = await tx.select().from(emailTemplates).where(eq(emailTemplates.id, templateId));
+    if (!template) return { blocked: 'Modèle supprimé.' };
+    const [owner] = row.application.ownerId
+      ? await tx.select({ name: users.name }).from(users).where(eq(users.id, row.application.ownerId))
+      : [];
+    const preview = await this.resolveWith(tx, row.application, row.job, owner?.name ?? 'L’équipe recrutement', {
+      templateId,
+      interviewId,
+      subject: template.subject,
+      body: template.body,
+    });
+    if (!preview.canSend) return { blocked: preview.blockers[0] ?? 'Envoi impossible.' };
+    const id = newId();
+    await tx.insert(communications).values({
+      id,
+      tenantId,
+      applicationId,
+      candidateId: row.application.candidateId,
+      templateId,
+      recipient: preview.to!,
+      subject: preview.subject,
+      body: preview.body,
+      createdBy: null,
+    });
+    await this.outbox.enqueue(tx, tenantId, { type: 'email.candidate_message', payload: { communicationId: id } });
+    await this.audit.record(tx, {
+      tenantId,
+      actorId: null,
+      action: 'email.queued',
+      resourceType: 'communication',
+      resourceId: id,
+      metadata: { applicationId, templateId, via: 'automation', ruleId: meta.ruleId, runId: meta.runId },
+    });
+    return { communicationId: id };
+  }
+
   private async resolve(tx: Tx, auth: AuthContext, applicationId: string, input: ComposeEmailInput): Promise<EmailPreviewDto> {
     const { application, job } = await this.access.getApplication(tx, auth, applicationId);
+    const [sender] = await tx.select({ name: users.name }).from(users).where(eq(users.id, auth.userId));
+    return this.resolveWith(tx, application, job, sender?.name ?? null, input);
+  }
+
+  private async resolveWith(
+    tx: Tx,
+    application: typeof applications.$inferSelect,
+    job: typeof jobs.$inferSelect,
+    senderName: string | null,
+    input: ComposeEmailInput,
+  ): Promise<EmailPreviewDto> {
+    const applicationId = application.id;
     const [ctx] = await tx
-      .select({ firstName: candidates.firstName, lastName: candidates.lastName, email: candidates.email, org: tenants.name })
+      .select({ firstName: candidates.firstName, lastName: candidates.lastName, email: candidates.email, org: tenants.name, restrictedAt: candidates.restrictedAt })
       .from(candidates)
       .innerJoin(tenants, eq(tenants.id, candidates.tenantId))
       .where(eq(candidates.id, application.candidateId));
-    const [sender] = await tx.select({ name: users.name }).from(users).where(eq(users.id, auth.userId));
     const blockers: string[] = [];
+    if (ctx!.restrictedAt) blockers.push('Le traitement des données de ce candidat est limité : aucun envoi possible.');
 
     if (input.templateId) {
       const [template] = await tx.select().from(emailTemplates).where(eq(emailTemplates.id, input.templateId));
@@ -193,7 +264,7 @@ export class EmailsService {
       'candidat.nom': ctx!.lastName,
       'offre.titre': job.title,
       'organisation.nom': ctx!.org,
-      'expediteur.nom': sender?.name ?? null,
+      'expediteur.nom': senderName,
     };
     if (input.interviewId) {
       const [interview] = await tx

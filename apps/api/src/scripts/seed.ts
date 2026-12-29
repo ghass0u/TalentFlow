@@ -7,7 +7,7 @@
  * Utilise la connexion propriétaire. Les identifiants sont repris par les
  * boutons de connexion rapide de la page /login en développement.
  */
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -45,6 +45,16 @@ const {
   comments,
   communications,
   emailTemplates,
+  privacyNotices,
+  privacySettings,
+  reminderSettings,
+  scorecardReminders,
+  automationRules,
+  automationRuns,
+  notifications,
+  retentionTasks,
+  privacyRequests,
+  privacyRequestEvents,
 } = schema;
 
 export const DEMO_PASSWORD = 'demo-talentflow';
@@ -658,7 +668,7 @@ async function main() {
       });
 
       // Julien : entretien passé depuis plus de 24 h, Julie a évalué, Thomas pas encore (évaluation en retard).
-      await planInterview({
+      const julienInterview = await planInterview({
         candidate: 'Julien Mercier',
         kind: 'video',
         days: -3,
@@ -795,6 +805,194 @@ async function main() {
         5,
         'failed',
       );
+
+      // ——— Lot 3 : notice, conservation, automatisations, notifications, demandes RGPD ———
+      const noticeBody = [
+        'Lumen Studio traite les informations de votre candidature (identité, coordonnées, CV, échanges et évaluations) pour gérer ce recrutement : étude du dossier, organisation des entretiens et réponse à votre candidature. Base légale : mesures précontractuelles prises à votre demande.',
+        'Seules les personnes impliquées dans le recrutement (équipe RH, manager du poste, personnes qui vous reçoivent en entretien) y ont accès. Notre éditeur de logiciel de recrutement agit comme sous-traitant, avec un hébergement dans l’Union européenne.',
+        'Si votre candidature n’est pas retenue, votre dossier est archivé à accès restreint 30 jours après la réponse, puis supprimé au bout de 5 ans. Si vous acceptez de rejoindre notre vivier, vos informations sont conservées 24 mois après le dernier contact.',
+        'Vous pouvez demander l’accès, la rectification, l’effacement ou la limitation de vos données, et vous opposer au vivier, en écrivant à dpo@lumen-studio.example. Vous pouvez aussi saisir la CNIL.',
+        'Aucune décision n’est prise de façon automatisée : chaque candidature est étudiée par une personne.',
+      ].join('\n\n');
+      await tx.insert(privacyNotices).values({ id: newId(), tenantId, version: 1, body: noticeBody, publishedBy: admin, publishedAt: daysAgo(60) });
+      await audit('privacy_notice.published', 'privacy_notice', tenantId, admin, daysAgo(60), { version: 1 });
+      // Les candidatures reçues depuis la publication référencent la notice v1.
+      await tx.execute(sql`UPDATE candidate_privacy_records SET notice_version = 'v1'
+        WHERE tenant_id = ${tenantId} AND info_status = 'informed' AND created_at >= ${daysAgo(60)}`);
+
+      await tx.insert(reminderSettings).values({ tenantId, enabled: true, delayHours: 24, businessDaysOnly: true, intervalHours: 24, maxReminders: 3, sendEmail: false, updatedBy: admin });
+
+      // Archive probatoire : candidatures refusées du stage Data (clôturé), au-delà de 30 jours.
+      const archiveApp = async (name: string, days: number, candidateToo: boolean) => {
+        const a = apps[name]!;
+        await tx.update(applications).set({ archivedAt: daysAgo(days) }).where(eq(applications.id, a.applicationId));
+        if (candidateToo) await tx.update(candidates).set({ archivedAt: daysAgo(days) }).where(eq(candidates.id, a.candidateId));
+      };
+      await archiveApp('Paul Muller', 30, true);
+      // Jade a rejoint le vivier : sa candidature est archivée, son profil reste actif jusqu'à l'échéance.
+      await archiveApp('Jade Marchand', 30, false);
+      await tx.update(candidates).set({ poolUntil: new Date(Date.now() + 700 * DAY) }).where(eq(candidates.id, apps['Jade Marchand']!.candidateId));
+      await tx.update(candidates).set({ poolUntil: new Date(Date.now() + 710 * DAY) }).where(eq(candidates.id, apps['Manon Gauthier']!.candidateId));
+
+      // Ancien profil de vivier arrivé à échéance : tâche de revue en attente.
+      const bastienId = newId();
+      await tx.insert(candidates).values({
+        id: bastienId,
+        tenantId,
+        firstName: 'Bastien',
+        lastName: 'Noël',
+        email: 'bastien.noel@exemple.fr',
+        headline: 'Développeur mobile',
+        city: 'Lyon',
+        poolUntil: daysAgo(6),
+        createdBy: recruiter,
+        createdAt: daysAgo(30 * 25),
+        updatedAt: daysAgo(30 * 24),
+      });
+      await tx.insert(candidatePrivacyRecords).values({ id: newId(), tenantId, candidateId: bastienId, collectionSource: 'event', infoStatus: 'informed', noticeVersion: DEFAULT_PRIVACY_NOTICE_VERSION, noticeAt: daysAgo(30 * 25), poolConsent: true, createdBy: recruiter, createdAt: daysAgo(30 * 25) });
+      await tx.insert(retentionTasks).values({ id: newId(), tenantId, candidateId: bastienId, kind: 'pool_expired', dueAt: daysAgo(6), createdAt: daysAgo(1) });
+
+      // Gel légal : réclamation en cours.
+      await tx.update(candidates).set({ legalHoldReason: 'Réclamation reçue le 12/12 : conserver le dossier jusqu’à sa clôture.', legalHoldAt: daysAgo(17) }).where(eq(candidates.id, apps['Rayan Michel']!.candidateId));
+      await audit('privacy.legal_hold_set', 'candidate', apps['Rayan Michel']!.candidateId, admin, daysAgo(17));
+
+      await tx.insert(privacySettings).values({
+        tenantId,
+        version: 1,
+        updatedBy: admin,
+        updatedAt: daysAgo(60),
+        lastRunAt: daysAgo(1),
+        lastRunSummary: { applicationsArchived: 2, candidatesArchived: 1, poolScheduled: 0, tasksCreated: 1, anonymized: 0, skippedLegalHold: 0 },
+      });
+      await audit('retention.job.executed', 'tenant', tenantId, null, daysAgo(1), { applicationsArchived: 2, candidatesArchived: 1, tasksCreated: 1, mode: 'review' });
+
+      // Automatisations : une règle active (notification du manager), un brouillon d'email.
+      const notifyRule = newId();
+      await tx.insert(automationRules).values({
+        id: notifyRule,
+        tenantId,
+        name: 'Prévenir le manager des nouvelles candidatures',
+        trigger: 'application.created',
+        conditions: { jobId: null, stageCategory: null, sourceKey: null },
+        action: { type: 'notify', recipients: 'hiring_manager' },
+        status: 'active',
+        version: 1,
+        activatedAt: daysAgo(20),
+        createdBy: recruiter,
+        updatedBy: recruiter,
+        createdAt: daysAgo(20),
+        updatedAt: daysAgo(20),
+      });
+      await audit('automation_rule.activated', 'automation_rule', notifyRule, recruiter, daysAgo(20), { version: 1 });
+      await tx.insert(automationRules).values({
+        id: newId(),
+        tenantId,
+        name: 'Accusé de réception des cooptations',
+        trigger: 'application.created',
+        conditions: { jobId: null, stageCategory: null, sourceKey: 'referral' },
+        action: { type: 'send_email', templateId: templateIds['Demande d’informations complémentaires'] ?? Object.values(templateIds)[0]! },
+        delayMinutes: 60,
+        status: 'draft',
+        createdBy: recruiter,
+        updatedBy: recruiter,
+        createdAt: daysAgo(3),
+        updatedAt: daysAgo(3),
+      });
+
+      const notify = async (userId: string, type: string, title: string, link: string, days: number, opts: { body?: string; read?: boolean; dedupeKey?: string } = {}) => {
+        await tx.insert(notifications).values({
+          id: newId(),
+          tenantId,
+          userId,
+          type,
+          title,
+          body: opts.body ?? null,
+          link,
+          dedupeKey: opts.dedupeKey ?? null,
+          readAt: opts.read ? daysAgo(days) : null,
+          createdAt: daysAgo(days),
+        });
+      };
+      for (const name of ['Léa Fontaine', 'Hugo Lambert', 'Inès Robin']) {
+        const a = apps[name]!;
+        if (a.job !== 'fullstack') continue;
+        const days = name === 'Inès Robin' ? 1 : name === 'Léa Fontaine' ? 2 : 3;
+        const runId = newId();
+        await tx.insert(automationRuns).values({ id: runId, tenantId, ruleId: notifyRule, ruleVersion: 1, eventId: newId(), applicationId: a.applicationId, status: 'executed', detail: '1 notification(s)', executedAt: daysAgo(days), createdAt: daysAgo(days) });
+        await notify(hm, 'automation', `Nouvelle candidature : ${name} — Développeur·se Full-stack`, `/app/applications/${a.applicationId}`, days, {
+          body: 'Règle « Prévenir le manager des nouvelles candidatures »',
+          read: days > 2,
+          dedupeKey: `run:${runId}`,
+        });
+      }
+      // Rappel d'évaluation en retard pour Thomas (et copie au recruteur).
+      await tx.insert(scorecardReminders).values({ id: newId(), tenantId, interviewId: julienInterview, userId: interviewer, count: 1, lastSentAt: daysAgo(1) });
+      await notify(interviewer, 'scorecard.reminder', 'Évaluation attendue : Julien Mercier — Développeur·se Full-stack', `/app/interviews/${julienInterview}`, 1, { dedupeKey: `reminder:${julienInterview}:${interviewer}:1` });
+      await notify(recruiter, 'scorecard.reminder_owner', 'Évaluation en retard de Thomas Petit : Julien Mercier', `/app/interviews/${julienInterview}`, 1, { dedupeKey: `reminder-owner:${julienInterview}:${interviewer}:1` });
+      await notify(admin, 'retention.tasks', '1 échéance(s) de conservation à traiter', '/app/settings/privacy?tab=tasks', 1, {
+        body: 'Validez l’anonymisation ou documentez la raison de conserver.',
+        dedupeKey: `retention:${daysAgo(1).toISOString().slice(0, 10)}`,
+      });
+
+      // Demandes de droits : un effacement à traiter, un accès déjà traité.
+      const antoine = apps['Antoine Blanc']!;
+      const erasureId = newId();
+      await tx.insert(privacyRequests).values({
+        id: erasureId,
+        tenantId,
+        candidateId: antoine.candidateId,
+        type: 'erasure',
+        requesterName: 'Antoine Blanc',
+        requesterEmail: antoine.email ?? 'antoine.blanc@exemple.fr',
+        details: 'Email reçu sur l’adresse DPO : « Merci de supprimer toutes mes données. »',
+        receivedAt: daysAgo(4),
+        dueAt: new Date(daysAgo(4).getTime() + 30 * DAY),
+        createdBy: recruiter,
+        createdAt: daysAgo(4),
+        updatedAt: daysAgo(4),
+      });
+      await tx.insert(privacyRequestEvents).values({ id: newId(), tenantId, requestId: erasureId, type: 'received', note: 'Demande reçue par email.', actorId: recruiter, createdAt: daysAgo(4) });
+      await audit('privacy.request.created', 'privacy_request', erasureId, recruiter, daysAgo(4), { type: 'erasure' });
+
+      const paul = apps['Paul Muller']!;
+      const accessId = newId();
+      const accessKey = `${tenantId}/${newId()}`;
+      const accessPath = join(storageRoot, accessKey);
+      await mkdir(dirname(accessPath), { recursive: true });
+      await writeFile(
+        accessPath,
+        JSON.stringify({ generatedAt: daysAgo(9).toISOString(), profile: { firstName: 'Paul', lastName: 'Muller', email: paul.email, city: 'Grenoble' }, applications: [{ job: 'Stage Data Analyst', status: 'rejected', outcomeReason: 'position_filled' }] }, null, 2),
+        { mode: 0o600 },
+      );
+      await tx.insert(privacyRequests).values({
+        id: accessId,
+        tenantId,
+        candidateId: paul.candidateId,
+        type: 'access',
+        status: 'completed',
+        requesterName: 'Paul Muller',
+        requesterEmail: paul.email ?? 'paul.muller@exemple.fr',
+        receivedAt: daysAgo(12),
+        dueAt: new Date(daysAgo(12).getTime() + 30 * DAY),
+        identityMethod: 'Réponse depuis l’adresse email connue du dossier.',
+        outcome: 'done',
+        resolution: 'Copie des données transmise par email le jour même.',
+        accessExportKey: accessKey,
+        createdBy: admin,
+        completedBy: admin,
+        completedAt: daysAgo(9),
+        version: 2,
+        createdAt: daysAgo(12),
+        updatedAt: daysAgo(9),
+      });
+      for (const [type, note, days] of [
+        ['received', null, 12],
+        ['verified', 'Réponse depuis l’adresse email connue du dossier.', 11],
+        ['completed:done', 'Copie des données transmise par email le jour même.', 9],
+      ] as const) {
+        await tx.insert(privacyRequestEvents).values({ id: newId(), tenantId, requestId: accessId, type, note, actorId: admin, createdAt: daysAgo(days) });
+      }
+      await audit('privacy.request.completed', 'privacy_request', accessId, admin, daysAgo(9), { type: 'access', outcome: 'done' });
     });
 
     console.log('Espace de démo créé : Lumen Studio (slug « demo »)\n');
