@@ -15,6 +15,11 @@ import {
 } from 'drizzle-orm/pg-core';
 import {
   APPLICATION_STATUSES,
+  COMMENT_VISIBILITIES,
+  COMMUNICATION_STATUSES,
+  INTERVIEW_KINDS,
+  INTERVIEW_STATUSES,
+  RECOMMENDATIONS,
   CURRENCIES,
   EMPLOYMENT_TYPES,
   INVITATION_STATUSES,
@@ -233,6 +238,8 @@ export const jobs = pgTable(
     publishedAt: ts('published_at'),
     closedAt: ts('closed_at'),
     closeReason: text('close_reason'),
+    /** Masque le feedback des autres évaluateurs tant que l'on n'a pas soumis le sien (PRD §3.3 F). */
+    hideFeedbackUntilSubmitted: boolean('hide_feedback_until_submitted').notNull().default(true),
     version: integer('version').notNull().default(0),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -422,4 +429,199 @@ export const idempotencyKeys = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('idempotency_keys_uq').on(t.tenantId, t.scope, t.key)],
+);
+
+// ─── Lot 2 : collaboration, entretiens, communication ───────────────────────────
+
+export const interviewKindEnum = pgEnum('interview_kind', INTERVIEW_KINDS);
+export const interviewStatusEnum = pgEnum('interview_status', INTERVIEW_STATUSES);
+export const recommendationEnum = pgEnum('scorecard_recommendation', RECOMMENDATIONS);
+export const scorecardStatusEnum = pgEnum('scorecard_status', ['draft', 'submitted']);
+export const commentVisibilityEnum = pgEnum('comment_visibility', COMMENT_VISIBILITIES);
+export const communicationStatusEnum = pgEnum('communication_status', COMMUNICATION_STATUSES);
+
+/** Équipe d'une offre (US-06.1) : un Hiring Manager membre de l'équipe obtient le scope de l'offre. */
+export const jobTeamMembers = pgTable(
+  'job_team_members',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    jobId: uuid('job_id').notNull().references(() => jobs.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    addedBy: uuid('added_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('job_team_members_uq').on(t.jobId, t.userId), index('job_team_members_user_idx').on(t.tenantId, t.userId)],
+);
+
+/** Grille d'évaluation d'une offre ; une nouvelle ligne par version (les soumissions référencent la leur). */
+export const scorecardTemplates = pgTable(
+  'scorecard_templates',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    jobId: uuid('job_id').notNull().references(() => jobs.id),
+    version: integer('version').notNull(),
+    criteria: jsonb('criteria').notNull(),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('scorecard_templates_job_version_uq').on(t.jobId, t.version)],
+);
+
+export const interviews = pgTable(
+  'interviews',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    jobId: uuid('job_id').notNull().references(() => jobs.id),
+    kind: interviewKindEnum('kind').notNull(),
+    status: interviewStatusEnum('status').notNull().default('scheduled'),
+    startAt: ts('start_at').notNull(),
+    endAt: ts('end_at').notNull(),
+    timezone: text('timezone').notNull(),
+    location: text('location'),
+    meetingUrl: text('meeting_url'),
+    instructions: text('instructions'),
+    cancelReason: text('cancel_reason'),
+    cancelledAt: ts('cancelled_at'),
+    /** Numéro de séquence iCalendar : incrémenté à chaque modification envoyée. */
+    sequence: integer('sequence').notNull().default(0),
+    externalEventId: text('external_event_id'),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(0),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('interviews_application_idx').on(t.applicationId, t.startAt),
+    index('interviews_tenant_start_idx').on(t.tenantId, t.startAt),
+  ],
+);
+
+export const interviewParticipants = pgTable(
+  'interview_participants',
+  {
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    interviewId: uuid('interview_id').notNull().references(() => interviews.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('interview_participants_pk').on(t.interviewId, t.userId),
+    index('interview_participants_user_idx').on(t.tenantId, t.userId),
+  ],
+);
+
+export const scorecardSubmissions = pgTable(
+  'scorecard_submissions',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    interviewId: uuid('interview_id').notNull().references(() => interviews.id),
+    interviewerId: uuid('interviewer_id').notNull().references(() => users.id),
+    templateId: uuid('template_id').notNull().references(() => scorecardTemplates.id),
+    answers: jsonb('answers').notNull().default({}),
+    comment: text('comment'),
+    recommendation: recommendationEnum('recommendation'),
+    status: scorecardStatusEnum('status').notNull().default('draft'),
+    submittedAt: ts('submitted_at'),
+    reopenedAt: ts('reopened_at'),
+    version: integer('version').notNull().default(0),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('scorecard_submissions_uq').on(t.interviewId, t.interviewerId)],
+);
+
+/** Journal des soumissions / réouvertures (append-only) pour la timeline et l'audit. */
+export const scorecardEvents = pgTable(
+  'scorecard_events',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    submissionId: uuid('submission_id').notNull().references(() => scorecardSubmissions.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    type: text('type', { enum: ['submitted', 'reopened'] }).notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
+    reason: text('reason'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('scorecard_events_application_idx').on(t.applicationId, t.createdAt)],
+);
+
+/** Journal des entretiens (planification, déplacement, annulation), append-only. */
+export const interviewEvents = pgTable(
+  'interview_events',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    interviewId: uuid('interview_id').notNull().references(() => interviews.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    type: text('type', { enum: ['scheduled', 'rescheduled', 'cancelled'] }).notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
+    startAt: ts('start_at').notNull(),
+    timezone: text('timezone').notNull(),
+    reason: text('reason'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('interview_events_application_idx').on(t.applicationId, t.createdAt)],
+);
+
+export const comments = pgTable(
+  'comments',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    authorId: uuid('author_id').notNull().references(() => users.id),
+    body: text('body').notNull(),
+    visibility: commentVisibilityEnum('visibility').notNull().default('team'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [index('comments_application_idx').on(t.applicationId, t.createdAt)],
+);
+
+export const emailTemplates = pgTable(
+  'email_templates',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    name: text('name').notNull(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    active: boolean('active').notNull().default(true),
+    version: integer('version').notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('email_templates_tenant_idx').on(t.tenantId)],
+);
+
+/** Message envoyé à un candidat (US-08.1) : le statut reflète l'envoi réel par le fournisseur. */
+export const communications = pgTable(
+  'communications',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    candidateId: uuid('candidate_id').notNull().references(() => candidates.id),
+    channel: text('channel', { enum: ['email'] }).notNull().default('email'),
+    templateId: uuid('template_id').references(() => emailTemplates.id),
+    recipient: citext('recipient').notNull(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    status: communicationStatusEnum('status').notNull().default('queued'),
+    providerId: text('provider_id'),
+    errorCode: text('error_code'),
+    sentAt: ts('sent_at'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('communications_application_idx').on(t.applicationId, t.createdAt)],
 );

@@ -32,6 +32,20 @@ import {
   JobsController,
   RecruitingRefsController,
 } from './recruiting/controllers';
+import { ApplicationsService } from './collaboration/applications.service';
+import { CommentsService } from './collaboration/comments.service';
+import {
+  ApplicationCollaborationController,
+  CommentsController,
+  EmailTemplatesController,
+  InterviewsController,
+  JobTeamController,
+  ScorecardsController,
+} from './collaboration/controllers';
+import { EmailsService } from './collaboration/emails.service';
+import { InterviewsService } from './collaboration/interviews.service';
+import { ScorecardsService } from './collaboration/scorecards.service';
+import { TeamService } from './collaboration/team.service';
 import { DocumentsService } from './recruiting/documents.service';
 import { JobsService } from './recruiting/jobs.service';
 import { PipelineService } from './recruiting/pipeline.service';
@@ -72,6 +86,12 @@ class CoreModule {}
     ApplicationsController,
     CandidatesController,
     CareersController,
+    JobTeamController,
+    ApplicationCollaborationController,
+    CommentsController,
+    InterviewsController,
+    ScorecardsController,
+    EmailTemplatesController,
   ],
   providers: [
     AuthService,
@@ -84,6 +104,12 @@ class CoreModule {}
     DocumentsService,
     JobsService,
     PipelineService,
+    TeamService,
+    InterviewsService,
+    ScorecardsService,
+    CommentsService,
+    EmailsService,
+    ApplicationsService,
     CandidatesService,
     CareersService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

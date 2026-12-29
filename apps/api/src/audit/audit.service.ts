@@ -26,7 +26,21 @@ export type AuditAction =
   | 'application.created'
   | 'document.uploaded'
   | 'document.rejected'
-  | 'document.downloaded';
+  | 'document.downloaded'
+  | 'job.team_member_added'
+  | 'job.team_member_removed'
+  | 'scorecard_template.updated'
+  | 'interview.scheduled'
+  | 'interview.rescheduled'
+  | 'interview.cancelled'
+  | 'scorecard.submitted'
+  | 'scorecard.reopened'
+  | 'comment.created'
+  | 'comment.updated'
+  | 'comment.deleted'
+  | 'email_template.created'
+  | 'email_template.updated'
+  | 'email.queued';
 
 export interface AuditEntry {
   tenantId: string;

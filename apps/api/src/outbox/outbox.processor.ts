@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import { DbService } from '../db/db.service';
+import { DbService, type Tx } from '../db/db.service';
 import { MailerService } from './mailer.service';
 import { REDACTED_FIELDS, type OutboxMessage } from './outbox.service';
 
@@ -11,6 +11,7 @@ const POLL_INTERVAL_MS = 1000;
 
 interface OutboxRow extends Record<string, unknown> {
   id: string;
+  tenant_id: string | null;
   type: string;
   payload: Record<string, unknown>;
   attempts: number;
@@ -61,7 +62,7 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
   async processBatch(): Promise<number> {
     return this.db.system.transaction(async (tx) => {
       const { rows } = await tx.execute<OutboxRow>(sql`
-        SELECT id, type, payload, attempts FROM outbox_events
+        SELECT id, tenant_id, type, payload, attempts FROM outbox_events
         WHERE processed_at IS NULL AND available_at <= now()
         ORDER BY available_at
         LIMIT ${BATCH_SIZE}
@@ -70,7 +71,7 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
       let ok = 0;
       for (const row of rows) {
         try {
-          await this.handle({ type: row.type, payload: row.payload } as OutboxMessage);
+          await this.handle(tx, row.tenant_id, { type: row.type, payload: row.payload } as OutboxMessage);
           const redacted = Object.fromEntries(
             Object.entries(row.payload).filter(([k]) => !(REDACTED_FIELDS as readonly string[]).includes(k)),
           );
@@ -90,6 +91,12 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
               available_at = now() + ${`${Math.round(delayMs)} milliseconds`}::interval,
               processed_at = ${dead ? sql`now()` : sql`NULL`}
             WHERE id = ${row.id}`);
+          if (dead && row.type === 'email.candidate_message') {
+            // Le statut affiché reflète l'envoi réel : jamais « envoyé » après un échec définitif (US-08.1).
+            await tx.execute(sql`
+              UPDATE communications SET status = 'failed', error_code = 'PROVIDER_ERROR', updated_at = now()
+              WHERE id = ${String(row.payload.communicationId)} AND tenant_id = ${row.tenant_id} AND status = 'queued'`);
+          }
           this.logger.warn(`Outbox ${row.type} id=${row.id} tentative ${attempts} échouée${dead ? ' (abandon)' : ''}`);
         }
       }
@@ -97,7 +104,11 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
     });
   }
 
-  private async handle(message: OutboxMessage): Promise<void> {
+  private async handle(tx: Tx, tenantId: string | null, message: OutboxMessage): Promise<void> {
+    if (message.type === 'email.candidate_message') {
+      await this.sendCandidateMessage(tx, tenantId, message.payload.communicationId);
+      return;
+    }
     if (message.type.startsWith('email.')) {
       await this.mailer.send(message);
       return;
@@ -107,5 +118,21 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
       return;
     }
     throw new Error(`Type d'événement inconnu : ${message.type}`);
+  }
+
+  private async sendCandidateMessage(tx: Tx, tenantId: string | null, communicationId: string) {
+    const { rows } = await tx.execute<{ recipient: string; subject: string; body: string; status: string; sender_email: string | null }>(sql`
+      SELECT c.recipient, c.subject, c.body, c.status, u.email AS sender_email
+      FROM communications c LEFT JOIN users u ON u.id = c.created_by
+      WHERE c.id = ${communicationId} AND c.tenant_id = ${tenantId}`);
+    const comm = rows[0];
+    if (!comm || comm.status !== 'queued') return;
+    const providerId = await this.mailer.send({
+      type: 'email.candidate_message.resolved',
+      payload: { to: comm.recipient, subject: comm.subject, body: comm.body, communicationId, replyTo: comm.sender_email },
+    });
+    await tx.execute(sql`
+      UPDATE communications SET status = 'sent', sent_at = now(), provider_id = ${providerId ?? null}, error_code = NULL, updated_at = now()
+      WHERE id = ${communicationId} AND tenant_id = ${tenantId}`);
   }
 }

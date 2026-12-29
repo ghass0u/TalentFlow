@@ -106,6 +106,19 @@ describe('Base de données — RLS sur le rôle applicatif', () => {
     });
   });
 
+  it('toute table portant tenant_id et accessible au rôle applicatif est protégée par RLS', async () => {
+    const { rows } = await ctx.owner.query<{ table: string; rls: boolean; policies: number }>(`
+      SELECT c.relname AS table, c.relrowsecurity AS rls,
+             (SELECT count(*)::int FROM pg_policies p WHERE p.tablename = c.relname) AS policies
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+      WHERE c.relkind = 'r' AND has_table_privilege('talentflow_app', c.oid, 'SELECT, INSERT, UPDATE, DELETE')`);
+    expect(rows.length).toBeGreaterThan(20);
+    const unprotected = rows.filter((r) => !r.rls || r.policies === 0).map((r) => r.table);
+    expect(unprotected).toEqual([]);
+  });
+
   it('le rôle applicatif n’a aucun accès aux sessions, inscriptions ni mots de passe', async () => {
     await asTenant(a.tenantId, async (c) => {
       await expect(c.query('SELECT 1 FROM sessions')).rejects.toThrow(/permission denied/);
@@ -126,6 +139,19 @@ describe("Journal d'audit immuable", () => {
     );
     await expect(ctx.owner.query('DELETE FROM audit_events WHERE tenant_id = $1', [a.tenantId])).rejects.toThrow(/append-only/);
     await expect(ctx.owner.query('TRUNCATE audit_events')).rejects.toThrow(/append-only/);
+  });
+
+  it('les journaux d’entretiens, d’évaluations et les versions de grilles sont append-only', async () => {
+    // Triggers BEFORE UPDATE OR DELETE appelant forbid_mutation() (un trigger par ligne ne se déclenche pas sur une table vide).
+    const { rows } = await ctx.owner.query<{ table: string }>(`
+      SELECT DISTINCT c.relname AS table FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
+      WHERE p.proname = 'forbid_mutation' AND NOT t.tgisinternal
+        AND (t.tgtype & 8) <> 0 AND (t.tgtype & 16) <> 0`);
+    const protectedTables = rows.map((r) => r.table);
+    for (const table of ['interview_events', 'scorecard_events', 'scorecard_templates', 'application_stage_history', 'audit_events']) {
+      expect(protectedTables, table).toContain(table);
+    }
   });
 });
 

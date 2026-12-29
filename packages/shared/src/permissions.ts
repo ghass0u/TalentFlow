@@ -9,6 +9,9 @@ import type { Role } from './roles';
  * Écart assumé avec la matrice du PRD : l'Admin dispose aussi des droits du
  * Recruteur sur les offres, candidats et pipeline. Dans une PME, l'Admin qui
  * crée l'espace est souvent aussi la personne qui recrute.
+ *
+ * Lot 2 : toute personne participant à un entretien peut remplir sa scorecard,
+ * y compris un Recruteur qui mène l'entretien RH (la matrice ne prévoit que la lecture).
  */
 export const PERMISSIONS = {
   'tenant.settings.read': ['admin', 'recruiter'],
@@ -31,6 +34,18 @@ export const PERMISSIONS = {
   'candidates.merge': ['admin', 'recruiter'],
   'applications.write': ['admin', 'recruiter'],
   'pipeline.move': ['admin', 'recruiter'],
+
+  // Lot 2 — collaboration. Les scopes (offres assignées, entretiens assignés) sont appliqués par l'API.
+  'jobs.team.manage': ['admin', 'recruiter'],
+  'comments.write': ['admin', 'recruiter', 'hiring_manager', 'interviewer'],
+  'notes.private': ['admin', 'recruiter'],
+  'interviews.read': ['admin', 'recruiter', 'hiring_manager', 'interviewer'],
+  'interviews.manage': ['admin', 'recruiter'],
+  /** Remplir sa propre scorecard : réservé aux participants de l'entretien, quel que soit le rôle. */
+  'scorecards.submit': ['admin', 'recruiter', 'hiring_manager', 'interviewer'],
+  'scorecards.reopen': ['admin', 'recruiter'],
+  'email_templates.manage': ['admin', 'recruiter'],
+  'emails.send': ['admin', 'recruiter'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

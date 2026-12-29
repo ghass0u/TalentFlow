@@ -8,6 +8,7 @@ import { newId } from '../common/ids';
 import { DbService, isUniqueViolation } from '../db/db.service';
 import { memberships, signupRequests, tenants, users } from '../db/schema';
 import { OutboxService } from '../outbox/outbox.service';
+import { createDefaultEmailTemplates } from '../collaboration/defaults';
 import { createDefaultSources } from '../recruiting/defaults';
 import { SessionService, type AuthContext } from './session.service';
 
@@ -104,6 +105,7 @@ export class AuthService {
 
         await tx.insert(tenants).values({ id: tenantId, name: request.organizationName, slug: request.slug });
         await createDefaultSources(tx, tenantId);
+        await createDefaultEmailTemplates(tx, tenantId);
         await tx.insert(users).values({
           id: userId,
           email: request.email,

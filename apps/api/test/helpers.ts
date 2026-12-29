@@ -8,13 +8,22 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { MailerService } from '../src/outbox/mailer.service';
 import { OutboxProcessor } from '../src/outbox/outbox.processor';
-import type { OutboxMessage } from '../src/outbox/outbox.service';
+import type { CandidateEmail, OutboxMessage } from '../src/outbox/outbox.service';
 
 /** Remplace l'envoi SMTP : les messages sont capturés pour que les tests lisent les liens. */
 export class FakeMailer {
-  sent: OutboxMessage[] = [];
-  async send(message: OutboxMessage) {
+  sent: (OutboxMessage | CandidateEmail)[] = [];
+  /** Simule une panne du fournisseur. */
+  failing = false;
+  private readonly real = new MailerService({ WEB_ORIGIN: 'http://localhost:3000', SMTP_HOST: 'localhost', SMTP_PORT: 1 } as never);
+  async send(message: OutboxMessage | CandidateEmail) {
+    if (this.failing) throw new Error('SMTP indisponible');
     this.sent.push(structuredClone(message));
+    return `fake-${this.sent.length}`;
+  }
+  /** Rendu réel (sujet, texte, invitation .ics) pour vérifier le contenu. */
+  render(message: OutboxMessage | CandidateEmail) {
+    return this.real.render(message);
   }
 }
 
@@ -27,6 +36,7 @@ function wrapAgent(raw: ReturnType<typeof request.agent>) {
     get: (url: string) => raw.get(url),
     post: (url: string, body?: object) => raw.post(url).set(CSRF).send(body ?? {}),
     patch: (url: string, body?: object) => raw.patch(url).set(CSRF).send(body ?? {}),
+    put: (url: string, body?: object) => raw.put(url).set(CSRF).send(body ?? {}),
     delete: (url: string) => raw.delete(url).set(CSRF),
     /** Envoi multipart : champs texte + fichier facultatif. */
     upload: (url: string, fields: Record<string, string>, file?: { name: string; content: Buffer }, headers: Record<string, string> = {}) => {
@@ -197,4 +207,26 @@ export async function createCandidate(ws: Workspace, fields: Record<string, stri
     })
     .expect(201);
   return res.body as { id: string; version: number; applications: { id: string; version: number; stage: { id: string } }[] };
+}
+
+// ─── Fixtures collaboration ───────────────────────────────────────────────────
+
+/** Date murale (Europe/Paris) décalée de `days` jours par rapport à aujourd'hui. */
+export function parisDate(days: number): string {
+  const d = new Date(Date.now() + days * 86_400_000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(d);
+}
+
+export function interviewInput(participantIds: string[], overrides: Record<string, unknown> = {}) {
+  return {
+    kind: 'video',
+    date: parisDate(3),
+    time: '14:30',
+    durationMinutes: 45,
+    timezone: 'Europe/Paris',
+    meetingUrl: 'https://visio.example.test/abc',
+    instructions: 'Approfondir l’expérience PostgreSQL.',
+    participantIds,
+    ...overrides,
+  };
 }

@@ -29,6 +29,20 @@
       "when": 1798570720412,
       "tag": "0003_recruiting_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798572604090,
+      "tag": "0004_collaboration",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798572604320,
+      "tag": "0005_collaboration_rls",
+      "breakpoints": true
     }
   ]
 }

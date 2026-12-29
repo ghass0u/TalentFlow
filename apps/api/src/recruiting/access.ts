@@ -4,7 +4,7 @@ import { TENANT_WIDE_RECRUITING_ROLES } from '@talentflow/shared';
 import type { AuthContext } from '../auth/session.service';
 import { Errors } from '../common/errors';
 import type { Tx } from '../db/db.service';
-import { applications, candidates, jobs } from '../db/schema';
+import { applications, candidates, interviews, jobs } from '../db/schema';
 
 /**
  * Scopes de visibilité (PRD §2.1). La RLS isole déjà le tenant ; ces règles
@@ -12,7 +12,9 @@ import { applications, candidates, jobs } from '../db/schema';
  * - Admin / Recruteur : toutes les offres du tenant (TENANT) ;
  * - Hiring Manager : uniquement les offres dont il est responsable (ASSIGNED_JOBS),
  *   et les candidats qui y ont postulé, avec des données minimisées ;
- * - Interviewer : aucune offre (scope ASSIGNED_INTERVIEWS au Lot 2).
+ *   ou dont il est membre de l'équipe (US-06.1) ;
+ * - Interviewer : aucune offre ; uniquement les entretiens auxquels il participe
+ *   (ASSIGNED_INTERVIEWS), avec le contexte minimal nécessaire.
  * Une ressource hors scope est traitée comme inexistante (404).
  */
 @Injectable()
@@ -28,8 +30,57 @@ export class RecruitingAccess {
 
   jobScope(auth: AuthContext): SQL {
     if (this.isTenantWide(auth)) return sql`true`;
-    if (auth.role === 'hiring_manager') return eq(jobs.hiringManagerId, auth.userId);
+    if (auth.role === 'hiring_manager') {
+      // Colonnes externes qualifiées : `${jobs.id}` serait rendu sans nom de table dans la sous-requête.
+      return sql`(${jobs.hiringManagerId} = ${auth.userId} OR EXISTS (
+        SELECT 1 FROM job_team_members tm WHERE tm.job_id = "jobs"."id" AND tm.user_id = ${auth.userId}))`;
+    }
     return sql`false`;
+  }
+
+  /** Condition SQL « l'offre j (alias) est dans le scope du Hiring Manager ». */
+  private hmJobCondition(alias: string, userId: string): SQL {
+    return sql`(${sql.raw(alias)}.hiring_manager_id = ${userId} OR EXISTS (
+      SELECT 1 FROM job_team_members tm WHERE tm.job_id = ${sql.raw(alias)}.id AND tm.user_id = ${userId}))`;
+  }
+
+  /** Entretiens visibles : tout le tenant, les offres du HM, ou ceux auxquels on participe. */
+  interviewScope(auth: AuthContext): SQL {
+    if (this.isTenantWide(auth)) return sql`true`;
+    const participant = sql`EXISTS (SELECT 1 FROM interview_participants ip
+      WHERE ip.interview_id = "interviews"."id" AND ip.user_id = ${auth.userId})`;
+    if (auth.role === 'hiring_manager') {
+      return sql`(${participant} OR EXISTS (SELECT 1 FROM jobs j WHERE j.id = "interviews"."job_id" AND ${this.hmJobCondition('j', auth.userId)}))`;
+    }
+    return participant;
+  }
+
+  async getInterview(tx: Tx, auth: AuthContext, interviewId: string, opts: { forUpdate?: boolean } = {}) {
+    const query = tx
+      .select()
+      .from(interviews)
+      .where(and(eq(interviews.id, interviewId), this.interviewScope(auth)))
+      .limit(1);
+    const [row] = opts.forUpdate ? await query.for('update') : await query;
+    if (!row) throw Errors.notFound();
+    return row;
+  }
+
+  /**
+   * Accès « collaboration » à une candidature : scope de l'offre, ou participation
+   * à l'un de ses entretiens (Interviewer : commentaires d'équipe uniquement).
+   */
+  async getApplicationForCollaboration(tx: Tx, auth: AuthContext, applicationId: string) {
+    const participant = sql`EXISTS (SELECT 1 FROM interviews i JOIN interview_participants ip ON ip.interview_id = i.id
+      WHERE i.application_id = "applications"."id" AND ip.user_id = ${auth.userId})`;
+    const [row] = await tx
+      .select({ application: applications, job: jobs, inJobScope: sql<boolean>`${this.jobScope(auth)}` })
+      .from(applications)
+      .innerJoin(jobs, eq(jobs.id, applications.jobId))
+      .where(and(eq(applications.id, applicationId), sql`(${this.jobScope(auth)} OR ${participant})`))
+      .limit(1);
+    if (!row) throw Errors.notFound();
+    return row;
   }
 
   candidateScope(auth: AuthContext): SQL {
@@ -38,8 +89,8 @@ export class RecruitingAccess {
     if (auth.role === 'hiring_manager') {
       return and(
         notMerged,
-        sql`EXISTS (SELECT 1 FROM ${applications} a JOIN ${jobs} j ON j.id = a.job_id
-                    WHERE a.candidate_id = ${candidates.id} AND j.hiring_manager_id = ${auth.userId})`,
+        sql`EXISTS (SELECT 1 FROM applications a JOIN jobs j ON j.id = a.job_id
+                    WHERE a.candidate_id = "candidates"."id" AND ${this.hmJobCondition('j', auth.userId)})`,
       )!;
     }
     return sql`false`;

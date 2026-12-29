@@ -1,14 +1,54 @@
 import { Inject, Injectable } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
-import { ROLE_LABELS, type Role } from '@talentflow/shared';
+import { formatInZone, INTERVIEW_KIND_LABELS, ROLE_LABELS, type InterviewKind, type Role } from '@talentflow/shared';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { OutboxMessage } from './outbox.service';
+import type { CandidateEmail, OutboxMessage } from './outbox.service';
 
 interface Email {
   to: string;
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
+  /** Invitation calendrier (RFC 5545) jointe : compatible Google Agenda, Outlook, Apple Calendar. */
+  icalEvent?: { method: 'REQUEST' | 'CANCEL'; filename: string; content: string };
+}
+
+const icsDate = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsText = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => `\\${c}`);
+
+/** Évènement iCalendar minimal ; l'UID stable et la SEQUENCE évitent les doublons à la mise à jour. */
+export function buildIcs(e: {
+  uid: string;
+  sequence: number;
+  method: 'REQUEST' | 'CANCEL';
+  startAt: string;
+  endAt: string;
+  summary: string;
+  description: string;
+  location: string | null;
+  attendee: string;
+}): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//TalentFlow//Entretiens//FR',
+    `METHOD:${e.method}`,
+    'BEGIN:VEVENT',
+    `UID:${e.uid}`,
+    `SEQUENCE:${e.sequence}`,
+    `DTSTAMP:${icsDate(new Date().toISOString())}`,
+    `DTSTART:${icsDate(e.startAt)}`,
+    `DTEND:${icsDate(e.endAt)}`,
+    `SUMMARY:${icsText(e.summary)}`,
+    `DESCRIPTION:${icsText(e.description)}`,
+    ...(e.location ? [`LOCATION:${icsText(e.location)}`] : []),
+    `ATTENDEE;ROLE=REQ-PARTICIPANT:mailto:${e.attendee}`,
+    `STATUS:${e.method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED'}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  return lines.join('\r\n');
 }
 
 const escapeHtml = (s: string) =>
@@ -41,9 +81,72 @@ export class MailerService {
     });
   }
 
-  render(message: OutboxMessage): Email | null {
+  render(message: OutboxMessage | CandidateEmail): Email | null {
     const web = this.config.WEB_ORIGIN;
     switch (message.type) {
+      case 'email.interview': {
+        const p = message.payload;
+        const when = formatInZone(p.startAt, p.timezone);
+        const kind = INTERVIEW_KIND_LABELS[p.kind as InterviewKind] ?? p.kind;
+        const url = `${web}/app/interviews/${p.interviewId}`;
+        const title = {
+          scheduled: 'Nouvel entretien',
+          rescheduled: 'Entretien déplacé',
+          cancelled: 'Entretien annulé',
+        }[p.change];
+        const paragraphs = [
+          `Bonjour ${p.name},`,
+          p.change === 'cancelled'
+            ? `L’entretien ${kind.toLowerCase()} avec ${p.candidateName} (${p.jobTitle}) prévu le ${when} est annulé.`
+            : `${p.organizerName} vous ${p.change === 'scheduled' ? 'a ajouté·e à' : 'informe d’un changement pour'} l’entretien ${kind.toLowerCase()} avec ${p.candidateName} pour le poste « ${p.jobTitle} ».`,
+          ...(p.change !== 'cancelled' ? [`Date : ${when}`] : []),
+          ...(p.change !== 'cancelled' && (p.location || p.meetingUrl) ? [`Lieu : ${[p.location, p.meetingUrl].filter(Boolean).join(' — ')}`] : []),
+          ...(p.reason ? [`Motif : ${p.reason}`] : []),
+          ...(p.change !== 'cancelled' ? ['Après l’entretien, remplissez votre évaluation depuis TalentFlow.'] : []),
+        ];
+        return {
+          to: p.to,
+          subject: `${title} : ${p.candidateName} — ${p.jobTitle}`,
+          text: `${paragraphs.join('\n\n')}\n\n${url}`,
+          html: layout(title, paragraphs, { label: 'Ouvrir l’entretien', url }),
+          icalEvent: {
+            method: p.change === 'cancelled' ? 'CANCEL' : 'REQUEST',
+            filename: 'entretien.ics',
+            content: buildIcs({
+              uid: `${p.interviewId}@talentflow`,
+              sequence: p.sequence,
+              method: p.change === 'cancelled' ? 'CANCEL' : 'REQUEST',
+              startAt: p.startAt,
+              endAt: p.endAt,
+              summary: `Entretien ${kind.toLowerCase()} — ${p.candidateName} (${p.jobTitle})`,
+              description: `Fiche entretien et évaluation : ${url}`,
+              location: p.location ?? p.meetingUrl,
+              attendee: p.to,
+            }),
+          },
+        };
+      }
+      case 'email.team_assignment': {
+        const p = message.payload;
+        const url = `${web}/app/jobs/${p.jobId}`;
+        const paragraphs = [`Bonjour ${p.name},`, `${p.addedBy} vous a ajouté·e à l’équipe de recrutement du poste « ${p.jobTitle} ».`];
+        return {
+          to: p.to,
+          subject: `Vous rejoignez le recrutement « ${p.jobTitle} »`,
+          text: `${paragraphs.join('\n\n')}\n\n${url}`,
+          html: layout('Nouvelle équipe de recrutement', paragraphs, { label: 'Voir le recrutement', url }),
+        };
+      }
+      case 'email.candidate_message.resolved': {
+        const p = message.payload;
+        return {
+          to: p.to,
+          subject: p.subject,
+          text: p.body,
+          html: layout(p.subject, p.body.split(/\n{2,}/).map((para) => para.replace(/\n/g, ' '))),
+          ...(p.replyTo ? { replyTo: p.replyTo } : {}),
+        };
+      }
       case 'email.signup_confirmation': {
         // Jeton en fragment d'URL : jamais transmis au serveur ni dans le Referer.
         const url = `${web}/signup/confirm#token=${message.payload.token}`;
@@ -104,9 +207,11 @@ export class MailerService {
     }
   }
 
-  async send(message: OutboxMessage): Promise<void> {
+  /** Retourne l'identifiant attribué par le fournisseur, s'il y en a un. */
+  async send(message: OutboxMessage | CandidateEmail): Promise<string | undefined> {
     const email = this.render(message);
-    if (!email) return;
-    await this.transport.sendMail({ from: this.config.MAIL_FROM, ...email });
+    if (!email) return undefined;
+    const info = await this.transport.sendMail({ from: this.config.MAIL_FROM, ...email });
+    return typeof info.messageId === 'string' ? info.messageId : undefined;
   }
 }

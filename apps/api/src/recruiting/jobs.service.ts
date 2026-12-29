@@ -19,6 +19,7 @@ import { newId } from '../common/ids';
 import { DbService, type Tx } from '../db/db.service';
 import { applications, jobStages, jobs, memberships, sources, tenants, users } from '../db/schema';
 import { RecruitingAccess } from './access';
+import { createDefaultScorecard } from '../collaboration/defaults';
 import { createDefaultStages } from './defaults';
 
 const ownerUser = alias(users, 'owner_user');
@@ -116,6 +117,7 @@ export class JobsService {
         createdBy: auth.userId,
       });
       await createDefaultStages(tx, auth.tenantId, id);
+      await createDefaultScorecard(tx, auth.tenantId, id, auth.userId);
       await this.audit.record(tx, {
         tenantId: auth.tenantId,
         actorId: auth.userId,
