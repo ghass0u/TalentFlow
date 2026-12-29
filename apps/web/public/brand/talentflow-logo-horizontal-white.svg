@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 120" role="img" aria-labelledby="title">
+  <title id="title">TalentFlow — white logo</title>
+  <g fill="#F7F6F2">
+    <path d="M18 45C29 20 44 8 68 8h70c-7 15-19 24-37 24H72c-12 0-19 5-26 16L32 61H8z"/>
+    <path d="M43 76c10-23 25-35 48-35h47c-7 15-19 24-37 24H96c-11 0-18 5-24 15L56 92H32z"/>
+  </g>
+  <text x="174" y="82" fill="#F7F6F2" font-family="Inter, Manrope, Arial, sans-serif" font-size="68" font-weight="500" letter-spacing="-3">TalentFlow</text>
+</svg>

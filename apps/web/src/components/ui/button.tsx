@@ -1,14 +1,16 @@
 import { clsx } from 'clsx';
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'inverse';
 type Size = 'sm' | 'md';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand-700 text-white hover:bg-brand-800 disabled:bg-brand-700/60',
+  primary: 'bg-primary text-on-primary hover:bg-primary-hover disabled:bg-primary/60',
   secondary: 'bg-surface text-neutral-900 border border-neutral-300 hover:bg-neutral-100',
   ghost: 'text-neutral-700 hover:bg-neutral-100',
   danger: 'bg-surface text-danger-700 border border-neutral-300 hover:bg-danger-100',
+  /** Bouton discret posé sur une surface sombre (barre latérale). */
+  inverse: 'text-inverse-muted hover:bg-inverse-hover hover:text-inverse-text',
 };
 
 const sizes: Record<Size, string> = {

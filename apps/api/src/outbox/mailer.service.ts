@@ -54,13 +54,16 @@ export function buildIcs(e: {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-function layout(title: string, paragraphs: string[], cta?: { label: string; url: string }): string {
+/** Couleurs de marque (docs/brand/BRAND-GUIDELINES.md). Pas de logo SVG : les clients mail les bloquent. */
+/** `branded: false` pour les messages aux candidats, envoyés au nom de l'entreprise cliente. */
+function layout(title: string, paragraphs: string[], cta?: { label: string; url: string }, branded = true): string {
   const body = paragraphs.map((p) => `<p style="margin:0 0 16px;line-height:24px">${escapeHtml(p)}</p>`).join('');
   const button = cta
-    ? `<p style="margin:24px 0"><a href="${escapeHtml(cta.url)}" style="background:#4338CA;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${escapeHtml(cta.label)}</a></p>
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(cta.url)}" style="background:#111426;color:#F7F6F2;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${escapeHtml(cta.label)}</a></p>
        <p style="margin:0 0 16px;font-size:14px;color:#374151">Ou copiez ce lien : ${escapeHtml(cta.url)}</p>`
     : '';
-  return `<!doctype html><html lang="fr"><body style="font-family:Inter,ui-sans-serif,system-ui;color:#111827;background:#F9FAFB;padding:32px">
+  return `<!doctype html><html lang="fr"><body style="font-family:Inter,Manrope,Arial,sans-serif;color:#111426;background:#F7F6F2;padding:32px">
+  ${branded ? '<p style="max-width:560px;margin:0 auto 16px;font-size:18px;font-weight:500;color:#111426">TalentFlow</p>' : ''}
   <div style="max-width:560px;margin:auto;background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:32px">
   <h1 style="font-size:20px;margin:0 0 16px">${escapeHtml(title)}</h1>${body}${button}</div></body></html>`;
 }
@@ -143,7 +146,7 @@ export class MailerService {
           to: p.to,
           subject: p.subject,
           text: p.body,
-          html: layout(p.subject, p.body.split(/\n{2,}/).map((para) => para.replace(/\n/g, ' '))),
+          html: layout(p.subject, p.body.split(/\n{2,}/).map((para) => para.replace(/\n/g, ' ')), undefined, false),
           ...(p.replyTo ? { replyTo: p.replyTo } : {}),
         };
       }
@@ -185,7 +188,7 @@ export class MailerService {
           to,
           subject: `Candidature reçue : ${jobTitle}`,
           text: paragraphs.join('\n\n'),
-          html: layout('Candidature bien reçue', paragraphs),
+          html: layout('Candidature bien reçue', paragraphs, undefined, false),
         };
       }
       case 'email.invitation': {

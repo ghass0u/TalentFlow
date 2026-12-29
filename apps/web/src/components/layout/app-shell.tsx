@@ -39,7 +39,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   if (item.upcoming) {
     return (
       <span
-        className="flex h-9 items-center justify-between rounded-md px-3 text-sm text-neutral-600"
+        className="flex h-9 items-center justify-between rounded-md px-3 text-sm text-inverse-muted"
         aria-disabled="true"
         title={`Disponible au ${item.upcoming}`}
       >
@@ -53,8 +53,10 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
       href={item.href}
       aria-current={active ? 'page' : undefined}
       className={clsx(
-        'flex h-9 items-center rounded-md px-3 text-sm font-medium',
-        active ? 'bg-brand-50 text-brand-900' : 'text-neutral-700 hover:bg-neutral-100',
+        'relative flex h-9 items-center rounded-md px-3 text-sm font-medium',
+        active
+          ? 'bg-inverse-active text-inverse-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-lavender'
+          : 'text-inverse-muted hover:bg-inverse-hover hover:text-inverse-text',
       )}
     >
       {item.label}
@@ -65,10 +67,10 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
 function TenantSwitcher({ me }: { me: MeDto }) {
   const queryClient = useQueryClient();
   if (me.tenants.length < 2) {
-    return <p className="truncate px-3 text-sm font-semibold text-neutral-900">{me.tenant.name}</p>;
+    return <p className="truncate px-6 text-sm font-semibold text-inverse-text">{me.tenant.name}</p>;
   }
   return (
-    <div className="px-3">
+    <div className="px-4">
       <label htmlFor="tenant-switcher" className="sr-only">
         Espace de travail
       </label>
@@ -80,7 +82,7 @@ function TenantSwitcher({ me }: { me: MeDto }) {
           queryClient.clear();
           window.location.assign('/app');
         }}
-        className="h-9 w-full rounded-md border border-neutral-300 bg-surface px-2 text-sm font-semibold"
+        className="h-9 w-full rounded-md border border-inverse-border bg-inverse-hover px-2 text-sm font-semibold text-inverse-text [&>option]:bg-surface [&>option]:text-neutral-950"
       >
         {me.tenants.map((t) => (
           <option key={t.id} value={t.id}>
@@ -106,8 +108,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (isPending || unauthenticated) {
     return (
       <div className="flex min-h-screen">
-        <aside className="w-64 border-r border-neutral-200 bg-surface p-4">
-          <Skeleton className="h-7 w-32" />
+        <aside className="surface-inverse w-64 bg-inverse px-6 py-5">
+          <Logo tone="dark" height={28} />
         </aside>
         <main className="flex-1 p-8">
           <Skeleton className="h-9 w-64" />
@@ -141,9 +143,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50">
         Aller au contenu
       </a>
-      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col border-r border-neutral-200 bg-surface">
-        <div className="px-6 py-5">
-          <Logo />
+      <aside className="surface-inverse sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-inverse">
+        <div className="px-6 pb-4 pt-6">
+          <Link href="/app" className="inline-flex rounded-sm" aria-label="TalentFlow, vue d’ensemble">
+            <Logo tone="dark" height={28} decorative />
+          </Link>
         </div>
         <div className="pb-4">
           <TenantSwitcher me={me} />
@@ -158,7 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </ul>
           {canSeeSettings && (
             <div>
-              <p className="px-3 pb-1 text-xs font-medium text-neutral-600">Paramètres</p>
+              <p className="px-3 pb-1 text-xs font-medium text-inverse-muted">Paramètres</p>
               <ul className="flex flex-col gap-1">
                 {visibleSettings.map((item) => (
                   <li key={item.href}>
@@ -169,10 +173,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
         </nav>
-        <div className="border-t border-neutral-200 p-4">
-          <p className="truncate text-sm font-medium text-neutral-900">{me.user.name}</p>
-          <p className="truncate text-xs text-neutral-600">{ROLE_LABELS[me.role]}</p>
-          <Button variant="ghost" size="sm" className="mt-2 -ml-3" onClick={logout}>
+        <div className="border-t border-inverse-border p-4">
+          <p className="truncate text-sm font-medium text-inverse-text">{me.user.name}</p>
+          <p className="truncate text-xs text-inverse-muted">{ROLE_LABELS[me.role]}</p>
+          <Button variant="inverse" size="sm" className="mt-2 -ml-3" onClick={logout}>
             Se déconnecter
           </Button>
         </div>

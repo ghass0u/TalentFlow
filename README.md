@@ -67,6 +67,10 @@ Le mot de passe est **`demo-talentflow`** pour tous les comptes. En développeme
 
 Les emails (invitations calendrier `.ics` comprises) arrivent dans Mailpit : http://localhost:8025.
 
+## Identité visuelle
+
+Le pack de marque est dans `docs/brand/` (guide et SVG d'origine). Les fichiers servis sont dans `apps/web/public/brand/`, et les tokens dans `apps/web/src/app/globals.css`.
+
 ## Commandes
 
 | Commande | Effet |

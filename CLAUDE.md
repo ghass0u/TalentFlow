@@ -43,7 +43,9 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 
 ## UI
 
-- Les tokens du PRD §3.2 sont dans `apps/web/src/app/globals.css` (`@theme`). Pas de couleur hors tokens.
+- Les tokens sont dans `apps/web/src/app/globals.css` (`@theme`). Pas de couleur hors tokens.
+- Identité visuelle : `docs/brand/BRAND-GUIDELINES.md`, la source de vérité. Il n'y a que trois couleurs de marque : `ink` #111426, `lavender` #9AA8FF et `offwhite` #F7F6F2. Les échelles `brand-*` en sont des mélanges, choisis pour le contraste AA. La lavande n'est jamais une couleur de texte sur fond clair. Rôles : `primary` pour les actions principales, `canvas` pour le fond, et `inverse-*` pour les surfaces sombres (barre latérale, panneau de connexion), à marquer avec la classe `surface-inverse` pour le focus lavande.
+- Logos : uniquement via `<Logo>` (`components/layout/logo.tsx`), qui reproduit à l'identique les SVG de `public/brand/`. `pnpm --filter @talentflow/web test` vérifie leur conformité. Utiliser `tone="dark"` sur fond sombre et `variant="mark"` sous 24 px de haut ou pour les emplacements compacts. Le favicon est le symbole. Ne jamais redessiner le logo, le recolorer, lui ajouter un effet ni créer une variante absente du pack (par exemple, pas de « stacked » blanc).
 - Les composants de base sont dans `src/components/ui/` (Button, Field, Dialog, ActionMenu, MultiSelect…). Ceux du métier sont dans `src/components/recruiting/` : le mapping statut → couleur est centralisé dans `status.tsx`. Un statut est toujours écrit en texte, la couleur n'est qu'un renfort. Les états empty, loading (skeleton) et error sont obligatoires.
 - Accessibilité WCAG 2.2 AA : labels persistants, `aria-describedby` sur les erreurs, focus sur le premier champ invalide, et une alternative clavier à tout drag-and-drop.
 - Textes de l'interface en français, avec un ton neutre et non jugeant (PRD §3.1).

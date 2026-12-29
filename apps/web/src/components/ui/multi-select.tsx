@@ -32,7 +32,7 @@ export function MultiSelect({
         )}
       >
         {label}
-        {count > 0 && <span className="tabular rounded-full bg-brand-700 px-1.5 text-xs text-white">{count}</span>}
+        {count > 0 && <span className="tabular rounded-full bg-primary px-1.5 text-xs text-on-primary">{count}</span>}
         <span aria-hidden className="text-xs">▾</span>
       </Popover.Trigger>
       <Popover.Portal>

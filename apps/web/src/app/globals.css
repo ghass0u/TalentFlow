@@ -2,20 +2,52 @@
 @import '@fontsource-variable/inter';
 
 /*
- * Tokens du design system (PRD §3.2). Ce fichier est la source unique : les
- * composants n'utilisent que ces valeurs (pas de couleur arbitraire).
+ * Tokens du design system. Ce fichier est la source unique : les composants
+ * n'utilisent que ces valeurs (pas de couleur arbitraire).
+ *
+ * Identité TalentFlow : docs/brand/BRAND-GUIDELINES.md. Seules trois couleurs
+ * de marque existent (ink, lavender, offwhite). Les échelles brand-* en sont
+ * dérivées par mélange, pour obtenir des contrastes WCAG AA, sans couleur
+ * étrangère à la marque :
+ *   - les teintes 50 à 200 mélangent la lavande et le blanc ;
+ *   - les nuances 600 à 800 mélangent la lavande et l'encre.
+ * La lavande pure ne sert jamais de couleur de texte sur fond clair
+ * (contraste de 2,2:1) : elle est réservée aux accents et aux surfaces sombres.
  */
 @theme {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Typographie : Inter (guide de marque), Manrope en alternative. */
+  --font-sans: 'Inter Variable', Inter, Manrope, ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-900: #312e81;
-  --color-brand-800: #3730a3;
-  --color-brand-700: #4338ca;
-  --color-brand-600: #4f46e5;
-  --color-brand-100: #e0e7ff;
-  --color-brand-50: #eef2ff;
+  /* Couleurs de marque (valeurs du guide, à ne pas modifier) */
+  --color-ink: #111426;
+  --color-lavender: #9aa8ff;
+  --color-offwhite: #f7f6f2;
 
-  --color-neutral-950: #0b1220;
+  /* Échelle d'accent dérivée */
+  --color-brand-900: #111426; /* = ink, texte sur fond brand-50/100 (16:1) */
+  --color-brand-800: #3a4067; /* lavande 30 % + encre 70 % : survol des liens */
+  --color-brand-700: #565e92; /* lavande 50 % + encre 50 % : liens, accents texte (6,2:1 sur blanc) */
+  --color-brand-600: #717cbe; /* lavande 70 % + encre 30 % : bordures de sélection, focus (3,9:1) */
+  --color-brand-300: #9aa8ff; /* = lavender, accent pur */
+  --color-brand-200: #d7dcff; /* lavande 40 % + blanc */
+  --color-brand-100: #e6e9ff; /* lavande 25 % + blanc */
+  --color-brand-50: #f0f2ff; /* lavande 15 % + blanc : états sélectionnés */
+
+  /* Rôles sémantiques */
+  --color-canvas: #f7f6f2; /* fond d'application (offwhite) */
+  --color-primary: #111426; /* actions principales (ink) */
+  --color-primary-hover: #2a2f4d; /* encre 82 % + lavande 18 % */
+  --color-on-primary: #f7f6f2;
+
+  /* Surface sombre (barre latérale, panneaux de marque) : logo blanc obligatoire */
+  --color-inverse: #111426;
+  --color-inverse-hover: #232636; /* encre 92 % + offwhite 8 % */
+  --color-inverse-active: #2a2f4d; /* encre 82 % + lavande 18 % */
+  --color-inverse-border: #2e3142; /* encre 85 % + offwhite 15 % */
+  --color-inverse-text: #f7f6f2; /* 16,9:1 */
+  --color-inverse-muted: #a6a7ab; /* offwhite 65 % + encre 35 % : 7,6:1 */
+
+  --color-neutral-950: #111426; /* = ink : titres et texte fort */
   --color-neutral-900: #111827;
   --color-neutral-700: #374151;
   --color-neutral-600: #4b5563;
@@ -34,8 +66,6 @@
   --color-danger-100: #fee2e2;
   --color-info-700: #1d4ed8;
   --color-info-100: #dbeafe;
-  --color-purple-700: #6d28d9;
-  --color-purple-100: #ede9fe;
 
   /* Typographie : taille / interligne */
   --text-xs: 12px;
@@ -55,19 +85,41 @@
   --text-display: 36px;
   --text-display--line-height: 44px;
 
+  /* Approche : pas d'interlettrage serré dans l'interface (guide de marque). */
+  --tracking-heading: -0.01em;
+  --tracking-body: 0;
+  /* Graisse du logotype : medium. */
+  --font-weight-wordmark: 500;
+
+  /* Logo : zone de protection = épaisseur du trait inférieur du symbole (24/120 de la hauteur). */
+  --logo-clearspace-ratio: 0.2;
+
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 6px 16px rgba(15, 23, 42, 0.1);
-  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.16);
+  --shadow-sm: 0 1px 2px rgba(17, 20, 38, 0.06);
+  --shadow-md: 0 6px 16px rgba(17, 20, 38, 0.1);
+  --shadow-lg: 0 16px 40px rgba(17, 20, 38, 0.16);
 }
 
 @layer base {
   html {
-    @apply bg-neutral-50 text-neutral-950 antialiased;
+    @apply bg-canvas text-neutral-950 antialiased;
+    font-family: var(--font-sans);
+    letter-spacing: var(--tracking-body);
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: var(--tracking-heading);
+  }
+
+  /* Le logotype des SVG officiels déclare « Inter, Manrope, Arial » : on lui
+     donne l'Inter chargée par l'application, sans toucher au fichier. */
+  [data-tf-logo] text {
     font-family: var(--font-sans);
   }
 
@@ -75,6 +127,11 @@
   :focus-visible {
     outline: 2px solid var(--color-brand-600);
     outline-offset: 2px;
+  }
+
+  /* Sur surface sombre, la lavande reste visible (8,2:1). */
+  .surface-inverse :focus-visible {
+    outline-color: var(--color-lavender);
   }
 
   .tabular {

@@ -42,7 +42,7 @@ export default function JobsPage() {
             type="button"
             aria-pressed={status === value}
             onClick={() => filters.set({ status: value })}
-            className={`h-8 rounded-full px-3 text-sm font-medium ${status === value ? 'bg-brand-700 text-white' : 'bg-surface text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-100'}`}
+            className={`h-8 rounded-full px-3 text-sm font-medium ${status === value ? 'bg-primary text-on-primary' : 'bg-surface text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-100'}`}
           >
             {label}
             {value && <span className="tabular ml-1 opacity-80">{counts[value]}</span>}

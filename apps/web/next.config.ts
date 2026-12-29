@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 
 const nextConfig: NextConfig = {
+  // Indicateur de dev à droite : à gauche, il masquait le bas de la barre latérale.
+  devIndicators: { position: 'bottom-right' },
   experimental: {
     // Les CV peuvent atteindre 20 Mo (PRD US-03.1) : marge pour l'enveloppe multipart.
     proxyClientMaxBodySize: '25mb',
