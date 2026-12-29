@@ -21,10 +21,21 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 - **Identifiants** : UUIDv7 via `newId()`. Les dates sont stockées en UTC (`timestamptz`).
 - **CSRF** : les mutations exigent l'en-tête `x-requested-with: talentflow` (ajouté automatiquement par `api()` et par les helpers de test).
 
+## Données de démo
+
+- `apps/api/src/scripts/seed.ts` (`pnpm db:seed`, `pnpm db:fresh`) : espace « demo » avec un compte par rôle et le mot de passe `demo-talentflow`. Les identifiants sont repris dans `apps/web/src/components/layout/dev-login.tsx`, qui n'est affiché qu'en développement : garder les deux synchronisés.
+- Toute nouvelle fonctionnalité visible doit avoir des données dans le seed pour pouvoir être testée sans saisie.
+
+## Recrutement (Lot 1)
+
+- Scopes : Admin et Recruteur voient tout le tenant. Le Hiring Manager voit seulement les offres où `hiring_manager_id = lui`, avec des données candidat minimisées (sans email ni téléphone). L'Interviewer n'a pas encore accès aux offres. Tout passe par `RecruitingAccess` (`apps/api/src/recruiting/access.ts`).
+- Dans le SQL brut, les sous-requêtes corrélées doivent qualifier la colonne externe (`"candidates"."id"`) : `${table.col}` est rendu sans le nom de la table, ce qui la rend ambiguë.
+- Les transitions d'étape passent uniquement par `PipelineService` (règles, historique, audit et outbox dans la même transaction).
+
 ## UI
 
 - Les tokens du PRD §3.2 sont dans `apps/web/src/app/globals.css` (`@theme`). Pas de couleur hors tokens.
-- Les composants de base sont dans `src/components/ui/`. Un statut est toujours écrit en texte, la couleur n'est qu'un renfort. Les états empty, loading (skeleton) et error sont obligatoires.
+- Les composants de base sont dans `src/components/ui/` (Button, Field, Dialog, ActionMenu, MultiSelect…). Ceux du métier sont dans `src/components/recruiting/` : le mapping statut → couleur est centralisé dans `status.tsx`. Un statut est toujours écrit en texte, la couleur n'est qu'un renfort. Les états empty, loading (skeleton) et error sont obligatoires.
 - Accessibilité WCAG 2.2 AA : labels persistants, `aria-describedby` sur les erreurs, focus sur le premier champ invalide, et une alternative clavier à tout drag-and-drop.
 - Textes de l'interface en français, avec un ton neutre et non jugeant (PRD §3.1).
 

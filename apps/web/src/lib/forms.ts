@@ -12,7 +12,11 @@ export type FieldErrors = Record<string, string[]>;
  * - erreurs par champ + résumé en haut, focus sur le premier champ invalide ;
  * - valeurs conservées en cas d'erreur ; bouton en état « loading » sans double envoi.
  */
-export function useForm<T>(schema: ZodType<T>, onSubmit: (values: T) => Promise<void>) {
+export function useForm<T>(
+  schema: ZodType<T>,
+  onSubmit: (values: T, form: HTMLFormElement) => Promise<void>,
+  options: { transform?: (raw: Record<string, unknown>) => Record<string, unknown> } = {},
+) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -29,7 +33,9 @@ export function useForm<T>(schema: ZodType<T>, onSubmit: (values: T) => Promise<
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       if (submitting) return;
-      const raw = Object.fromEntries(new FormData(event.currentTarget).entries());
+      const form = event.currentTarget;
+      const entries = Object.fromEntries(new FormData(form).entries());
+      const raw = options.transform ? options.transform(entries) : entries;
       const parsed = schema.safeParse(raw);
       if (!parsed.success) {
         const fieldErrors: FieldErrors = {};
@@ -44,7 +50,7 @@ export function useForm<T>(schema: ZodType<T>, onSubmit: (values: T) => Promise<
       setFormError(null);
       setSubmitting(true);
       try {
-        await onSubmit(parsed.data);
+        await onSubmit(parsed.data, form);
       } catch (err) {
         if (err instanceof ApiError) {
           setErrors(err.fields);
@@ -57,8 +63,14 @@ export function useForm<T>(schema: ZodType<T>, onSubmit: (values: T) => Promise<
         setSubmitting(false);
       }
     },
-    [schema, onSubmit, submitting],
+    [schema, onSubmit, submitting, options],
   );
 
   return { formRef, errors, formError, submitting, handleSubmit, setFormError };
+}
+
+/** Remplace les chaînes vides par null pour les champs facultatifs (selects, nombres, identifiants). */
+export function emptyToNull(fields: string[]) {
+  return (raw: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, fields.includes(k) && v === '' ? null : v]));
 }

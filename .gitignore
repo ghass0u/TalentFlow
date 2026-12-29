@@ -8,3 +8,4 @@ coverage/
 !.env.example
 storage/
 .DS_Store
+.scripts-build/

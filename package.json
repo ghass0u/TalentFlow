@@ -12,6 +12,8 @@
     "test": "pnpm --filter @talentflow/shared build && pnpm -r test",
     "db:generate": "pnpm --filter @talentflow/api db:generate",
     "db:migrate": "pnpm --filter @talentflow/api db:migrate",
-    "db:reset": "pnpm --filter @talentflow/api db:reset"
+    "db:reset": "pnpm --filter @talentflow/api db:reset",
+    "db:seed": "pnpm --filter @talentflow/shared build && pnpm --filter @talentflow/api db:seed",
+    "db:fresh": "pnpm --filter @talentflow/shared build && pnpm --filter @talentflow/api db:fresh"
   }
 }

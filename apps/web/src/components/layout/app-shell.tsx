@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
-import { ROLE_LABELS, type MeDto } from '@talentflow/shared';
+import { ROLE_LABELS, type MeDto, type Permission } from '@talentflow/shared';
 import { Button } from '@/components/ui/button';
 import { Alert, Skeleton } from '@/components/ui/feedback';
 import { api, ApiError } from '@/lib/api';
@@ -17,12 +17,14 @@ interface NavItem {
   label: string;
   /** Module prévu dans un lot ultérieur de la roadmap. */
   upcoming?: string;
+  permission?: Permission;
+  exact?: boolean;
 }
 
 const NAV: NavItem[] = [
-  { href: '/app', label: 'Vue d’ensemble' },
-  { href: '/app/jobs', label: 'Offres', upcoming: 'Lot 1' },
-  { href: '/app/candidates', label: 'Candidats', upcoming: 'Lot 1' },
+  { href: '/app', label: 'Vue d’ensemble', exact: true },
+  { href: '/app/jobs', label: 'Offres', permission: 'jobs.read' },
+  { href: '/app/candidates', label: 'Candidats', permission: 'candidates.read' },
   { href: '/app/calendar', label: 'Calendrier', upcoming: 'Lot 2' },
   { href: '/app/analytics', label: 'Analytics', upcoming: 'Lot 3' },
 ];
@@ -149,9 +151,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <nav aria-label="Navigation principale" className="flex flex-1 flex-col gap-6 overflow-y-auto px-3">
           <ul className="flex flex-col gap-1">
-            {NAV.map((item) => (
+            {NAV.filter((item) => !item.permission || me.permissions.includes(item.permission)).map((item) => (
               <li key={item.href}>
-                <NavLink item={item} active={pathname === item.href} />
+                <NavLink item={item} active={item.exact ? pathname === item.href : pathname.startsWith(item.href)} />
               </li>
             ))}
           </ul>
@@ -176,7 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
         </div>
       </aside>
-      <main id="main" className="min-w-0 flex-1 px-10 py-8">
+      <main id="main" className="min-w-0 flex-1 px-8 py-8">
         {children}
       </main>
     </div>

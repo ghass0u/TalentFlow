@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
 interface FieldShellProps {
   id: string;
@@ -87,6 +87,47 @@ export function SelectField({ label, hint, errors, options, className, ...props 
           </option>
         ))}
       </select>
+    </FieldShell>
+  );
+}
+
+interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label: string;
+  name: string;
+  hint?: ReactNode;
+  errors?: string[];
+}
+
+export function TextAreaField({ label, hint, errors, className, ...props }: TextAreaFieldProps) {
+  const id = useId();
+  const invalid = Boolean(errors?.length);
+  return (
+    <FieldShell id={id} label={label} hint={hint} errors={errors}>
+      <textarea
+        id={id}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        className={clsx(controlClass(invalid), 'h-auto min-h-32 py-2 leading-6', className)}
+        {...props}
+      />
+    </FieldShell>
+  );
+}
+
+/** Champ fichier avec libellé persistant ; l'aide indique formats et taille. */
+export function FileField({ label, hint, errors, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; name: string; hint?: ReactNode; errors?: string[] }) {
+  const id = useId();
+  const invalid = Boolean(errors?.length);
+  return (
+    <FieldShell id={id} label={label} hint={hint} errors={errors}>
+      <input
+        id={id}
+        type="file"
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        className="block w-full text-sm text-neutral-700 file:mr-3 file:h-9 file:rounded-md file:border file:border-neutral-300 file:bg-surface file:px-3 file:text-sm file:font-medium file:text-neutral-900 hover:file:bg-neutral-100"
+        {...props}
+      />
     </FieldShell>
   );
 }

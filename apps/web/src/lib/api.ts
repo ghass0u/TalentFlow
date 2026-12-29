@@ -19,17 +19,20 @@ type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
  * Appel à l'API via le proxy Next (/api → API Nest). Ajoute l'en-tête CSRF
  * exigé par l'API sur les mutations.
  */
-export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: Method, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
       headers: {
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        // Multipart : le navigateur fixe lui-même le Content-Type et sa frontière.
+        ...(body !== undefined && !isForm ? { 'content-type': 'application/json' } : {}),
         ...(method !== 'GET' ? { 'x-requested-with': 'talentflow' } : {}),
+        ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', 'Connexion impossible. Vérifiez votre réseau puis réessayez.');
@@ -54,4 +57,15 @@ export async function api<T>(method: Method, path: string, body?: unknown): Prom
 export function readHashToken(): string | null {
   if (typeof window === 'undefined') return null;
   return new URLSearchParams(window.location.hash.slice(1)).get('token');
+}
+
+/** Chaîne de requête à partir d'un objet ; les valeurs vides sont omises. */
+export function qs(params: Record<string, string | string[] | number | undefined | null>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    const value = Array.isArray(v) ? v.join(',') : v == null ? '' : String(v);
+    if (value) sp.set(k, value);
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : '';
 }

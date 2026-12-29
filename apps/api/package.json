@@ -11,7 +11,9 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file=../../.env scripts/migrate.mjs",
-    "db:reset": "node --env-file=../../.env scripts/reset.mjs"
+    "db:reset": "node --env-file=../../.env scripts/reset.mjs",
+    "db:seed": "swc src -d .scripts-build --strip-leading-paths -q && node .scripts-build/scripts/seed.js",
+    "db:fresh": "node --env-file=../../.env scripts/reset.mjs --yes && rm -rf storage && pnpm db:seed"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.6",

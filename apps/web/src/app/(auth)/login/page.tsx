@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { loginSchema, type LoginInput } from '@talentflow/shared';
+import { DevLogin } from '@/components/layout/dev-login';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/feedback';
 import { TextField } from '@/components/ui/field';
@@ -11,8 +13,10 @@ import { useForm } from '@/lib/forms';
 
 export default function LoginPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { formRef, errors, formError, submitting, handleSubmit } = useForm(loginSchema, async (values: LoginInput) => {
     await api('POST', '/v1/auth/login', values);
+    queryClient.clear();
     router.replace('/app');
   });
 
@@ -40,6 +44,7 @@ export default function LoginPage() {
           Créer un espace
         </Link>
       </p>
+      <DevLogin />
     </>
   );
 }
