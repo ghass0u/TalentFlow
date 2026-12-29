@@ -32,6 +32,15 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 - Dans le SQL brut, les sous-requêtes corrélées doivent qualifier la colonne externe (`"candidates"."id"`) : `${table.col}` est rendu sans le nom de la table, ce qui la rend ambiguë.
 - Les transitions d'étape passent uniquement par `PipelineService` (règles, historique, audit et outbox dans la même transaction).
 
+## Collaboration (Lot 2)
+
+- Le scope du Hiring Manager inclut aussi les offres où il est dans `job_team_members`. L'Interviewer n'accède qu'aux entretiens auxquels il participe : `interviewScope()` et `getInterview()` dans `access.ts`, ainsi que le CV via `/v1/interviews/:id/documents/:docId/download`. Il n'a pas accès à la candidature.
+- Les horaires sont saisis en date et heure locales avec un fuseau IANA, puis convertis par `zonedTimeToUtc` (shared). Une heure inexistante (passage à l'heure d'été) renvoie 422 sur `time`.
+- Les invitations aux participants sont des emails avec `.ics` (UID `<interviewId>@talentflow`, `SEQUENCE` incrémenté). Pas de synchronisation d'agenda avant le Lot 4.
+- Scorecards : une par participant et par entretien. La grille est versionnée (`scorecard_templates`, append-only), et chaque soumission référence sa version. La soumission n'est possible qu'après le début de l'entretien et verrouille l'évaluation. Seul `scorecards.reopen` peut rouvrir. Les évaluations des autres sont masquées tant que l'on n'a pas soumis la sienne : toujours pour un Interviewer, et selon `jobs.hide_feedback_until_submitted` pour les autres rôles.
+- Emails candidats : la ligne `communications` est créée en `queued` dans la transaction, puis l'outbox (`email.candidate_message`) l'envoie et la passe en `sent` ou `failed`. Ne jamais afficher « envoyé » avant ce retour. L'envoi exige un en-tête `Idempotency-Key`.
+- `interview_events` et `scorecard_events` sont append-only et alimentent la timeline (`ApplicationsService.timeline`), avec l'historique d'étapes, les commentaires et les communications.
+
 ## UI
 
 - Les tokens du PRD §3.2 sont dans `apps/web/src/app/globals.css` (`@theme`). Pas de couleur hors tokens.

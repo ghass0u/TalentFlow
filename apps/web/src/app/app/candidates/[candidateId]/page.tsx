@@ -174,7 +174,7 @@ function ApplicationRow({
     <li className={`rounded-md border p-4 ${highlighted ? 'border-brand-600 bg-brand-50/40' : 'border-neutral-200'}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href={`/app/jobs/${application.job.id}`} className="font-medium text-neutral-950 hover:text-brand-700 hover:underline">
+          <Link href={`/app/applications/${application.id}`} className="font-medium text-neutral-950 hover:text-brand-700 hover:underline">
             {application.job.title}
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-700">

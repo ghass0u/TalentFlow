@@ -13,6 +13,7 @@ import {
   type JobDto,
   type Page,
 } from '@talentflow/shared';
+import { JobTeamTab } from '@/components/collaboration/job-team';
 import { Kanban, type PipelineFilters } from '@/components/recruiting/kanban';
 import { ApplicationStatusBadge, JobStatusBadge, StageBadge } from '@/components/recruiting/status';
 import { Button, buttonStyles } from '@/components/ui/button';
@@ -33,10 +34,11 @@ const MISSING_LABELS: Record<string, string> = {
   employmentType: 'type de contrat',
 };
 
-type Tab = 'pipeline' | 'list' | 'details';
+type Tab = 'pipeline' | 'list' | 'team' | 'details';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'pipeline', label: 'Pipeline' },
   { key: 'list', label: 'Liste' },
+  { key: 'team', label: 'Équipe et évaluation' },
   { key: 'details', label: 'Détails' },
 ];
 
@@ -186,7 +188,7 @@ function ApplicationsList({ job, filters, statuses }: { job: JobDto; filters: Pi
             return (
               <tr key={a.id} className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50">
                 <td className="px-6 py-3">
-                  <Link href={`/app/candidates/${a.candidateId}?application=${a.id}`} className="font-medium text-neutral-950 hover:text-brand-700 hover:underline">
+                  <Link href={`/app/applications/${a.id}`} className="font-medium text-neutral-950 hover:text-brand-700 hover:underline">
                     {a.candidateName}
                   </Link>
                   {a.headline && <p className="text-neutral-600">{a.headline}</p>}
@@ -350,7 +352,7 @@ export default function JobPage() {
         ))}
       </div>
 
-      {tab !== 'details' && (
+      {(tab === 'pipeline' || tab === 'list') && (
         <div className="mb-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <label className="sr-only" htmlFor="pipeline-search">
@@ -421,6 +423,7 @@ export default function JobPage() {
         </>
       )}
       {tab === 'list' && <ApplicationsList job={j} filters={filters} statuses={url.lists.status} />}
+      {tab === 'team' && <JobTeamTab job={j} />}
       {tab === 'details' && <Details job={j} />}
     </>
   );

@@ -25,13 +25,14 @@ const NAV: NavItem[] = [
   { href: '/app', label: 'Vue d’ensemble', exact: true },
   { href: '/app/jobs', label: 'Offres', permission: 'jobs.read' },
   { href: '/app/candidates', label: 'Candidats', permission: 'candidates.read' },
-  { href: '/app/calendar', label: 'Calendrier', upcoming: 'Lot 2' },
+  { href: '/app/interviews', label: 'Entretiens', permission: 'interviews.read' },
   { href: '/app/analytics', label: 'Analytics', upcoming: 'Lot 3' },
 ];
 
 const SETTINGS_NAV: NavItem[] = [
   { href: '/app/settings/organization', label: 'Organisation' },
-  { href: '/app/settings/members', label: 'Membres' },
+  { href: '/app/settings/members', label: 'Membres', permission: 'members.read' },
+  { href: '/app/settings/email-templates', label: 'Modèles d’email', permission: 'email_templates.manage' },
 ];
 
 function NavLink({ item, active }: { item: NavItem; active: boolean }) {
@@ -132,9 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.replace('/login');
   };
 
-  const visibleSettings = SETTINGS_NAV.filter(
-    (item) => item.href !== '/app/settings/members' || me.permissions.includes('members.read'),
-  );
+  const visibleSettings = SETTINGS_NAV.filter((item) => !item.permission || me.permissions.includes(item.permission));
   const canSeeSettings = me.permissions.includes('tenant.settings.read');
 
   return (

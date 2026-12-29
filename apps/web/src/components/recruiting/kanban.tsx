@@ -55,7 +55,7 @@ function Card({
         <div className="min-w-0 flex-1">
           {/* Nom en premier, jamais tronqué sans alternative : le titre complet est dans la fiche. */}
           <Link
-            href={`/app/candidates/${card.candidateId}?application=${card.id}`}
+            href={`/app/applications/${card.id}`}
             className="block font-medium text-neutral-950 hover:text-brand-700 hover:underline"
           >
             {card.candidateName}

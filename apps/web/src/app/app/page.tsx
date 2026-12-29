@@ -1,10 +1,15 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { INTERVIEW_KIND_LABELS, type InterviewSummaryDto, type Page } from '@talentflow/shared';
+import { InterviewStatusBadge } from '@/components/collaboration/interview-status';
 import { PageHeader } from '@/components/layout/app-shell';
 import { JobStatusBadge } from '@/components/recruiting/status';
 import { buttonStyles } from '@/components/ui/button';
 import { Card, EmptyState, Skeleton } from '@/components/ui/feedback';
+import { api } from '@/lib/api';
+import { formatInterviewSlot } from '@/lib/collaboration';
 import { useJobs } from '@/lib/recruiting';
 import { hasPermission, useMe } from '@/lib/session';
 
@@ -15,6 +20,17 @@ export default function OverviewPage() {
   const jobs = useJobs(canReadJobs);
   const active = (jobs.data ?? []).filter((j) => j.status === 'open' || j.status === 'paused');
   const inProgress = active.reduce((n, j) => n + j.activeApplications, 0);
+  const upcoming = useQuery({
+    queryKey: ['interviews', 'overview', 'upcoming'],
+    queryFn: () => api<Page<InterviewSummaryDto>>('GET', '/v1/interviews?when=upcoming&mine=true&limit=5'),
+    enabled: hasPermission(me, 'interviews.read'),
+  });
+  const toEvaluate = useQuery({
+    queryKey: ['interviews', 'overview', 'past'],
+    queryFn: () => api<Page<InterviewSummaryDto>>('GET', '/v1/interviews?when=past&mine=true&limit=50'),
+    enabled: hasPermission(me, 'interviews.read'),
+    select: (page) => page.items.filter((i) => i.phase === 'past' && i.myScorecard !== 'submitted'),
+  });
 
   return (
     <>
@@ -64,15 +80,53 @@ export default function OverviewPage() {
               )}
             </div>
           </Card>
-        ) : (
+        ) : null}
+        <Card>
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-heading-sm font-semibold">Vos prochains entretiens</h2>
+            <Link href="/app/interviews" className="text-sm font-medium text-brand-700 hover:underline">
+              Tout voir
+            </Link>
+          </div>
+          <div className="mt-4">
+            {upcoming.isPending ? (
+              <Skeleton className="h-24 w-full" />
+            ) : (upcoming.data?.items ?? []).length === 0 ? (
+              <EmptyState title="Aucun entretien à venir" description="Les entretiens auxquels vous participez apparaîtront ici." />
+            ) : (
+              <ul className="flex flex-col divide-y divide-neutral-100">
+                {upcoming.data!.items.map((i) => (
+                  <li key={i.id} className="py-2.5">
+                    <Link href={`/app/interviews/${i.id}`} className="font-medium text-neutral-950 hover:text-brand-700 hover:underline">
+                      {i.candidate.name}
+                    </Link>
+                    <p className="text-sm text-neutral-600">
+                      {formatInterviewSlot(i.startAt, i.endAt, i.timezone)} · {INTERVIEW_KIND_LABELS[i.kind]} · {i.job.title}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
+        {(toEvaluate.data ?? []).length > 0 && (
           <Card>
-            <h2 className="text-heading-sm font-semibold">Vos entretiens</h2>
-            <div className="mt-4">
-              <EmptyState
-                title="Aucun entretien assigné"
-                description="Les entretiens et les scorecards à remplir apparaîtront ici avec le Lot 2."
-              />
-            </div>
+            <h2 className="text-heading-sm font-semibold">Évaluations à rendre</h2>
+            <ul className="mt-4 flex flex-col divide-y divide-neutral-100">
+              {toEvaluate.data!.map((i) => (
+                <li key={i.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <Link href={`/app/interviews/${i.id}`} className="font-medium text-neutral-950 hover:text-brand-700 hover:underline">
+                      {i.candidate.name}
+                    </Link>
+                    <p className="text-sm text-neutral-600">
+                      {formatInterviewSlot(i.startAt, i.endAt, i.timezone)} · {i.job.title}
+                    </p>
+                  </div>
+                  <InterviewStatusBadge interview={i} />
+                </li>
+              ))}
+            </ul>
           </Card>
         )}
         <Card>

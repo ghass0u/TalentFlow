@@ -52,18 +52,20 @@ pnpm dev
 
 ## Tester sans s'inscrire
 
-`pnpm db:seed` crée l'espace de démo **Lumen Studio** (slug `demo`). Il contient 5 offres (ouvertes, brouillon, suspendue, clôturée), 24 candidats répartis dans le pipeline avec leur historique, et des CV PDF. Il crée aussi un compte par rôle :
+`pnpm db:seed` crée l'espace de démo **Lumen Studio** (slug `demo`). Il contient 5 offres (ouvertes, brouillon, suspendue, clôturée), 24 candidats répartis dans le pipeline avec leur historique, des CV PDF, des entretiens (passés, à venir, annulé), des évaluations, des commentaires et des emails déjà envoyés. Il crée aussi un compte par rôle :
 
 | Rôle | Email | Ce qu'il voit |
 |---|---|---|
 | Admin | `admin@demo.test` | Tout, réglages et membres compris |
-| Recruteur | `recruteur@demo.test` | Toutes les offres et tous les candidats, peut déplacer et fusionner |
-| Hiring Manager | `manager@demo.test` | Seulement « Développeur·se Full-stack », sans les coordonnées des candidats |
-| Interviewer | `interviewer@demo.test` | Pas encore de contenu (entretiens au Lot 2) |
+| Recruteur | `recruteur@demo.test` | Toutes les offres et tous les candidats. Peut déplacer, fusionner, planifier des entretiens et écrire aux candidats |
+| Hiring Manager | `manager@demo.test` | Seulement « Développeur·se Full-stack », sans les coordonnées des candidats. A déjà évalué Émilie et Julien |
+| Interviewer | `interviewer@demo.test` | Uniquement ses entretiens : Nicolas demain (brouillon commencé), Julien à évaluer en retard, Émilie déjà évaluée |
 
 Le mot de passe est **`demo-talentflow`** pour tous les comptes. En développement, la page `/login` affiche un bouton de connexion rapide par compte. La page carrière publique est sur http://localhost:3000/careers/demo.
 
 `pnpm db:fresh` efface la base de développement et recrée l'espace de démo.
+
+Les emails (invitations calendrier `.ics` comprises) arrivent dans Mailpit : http://localhost:8025.
 
 ## Commandes
 
@@ -84,7 +86,9 @@ Le mot de passe est **`demo-talentflow`** pour tous les comptes. En développeme
 - [x] **Lot 1 : cœur ATS** : EP-02 (offres et cycle de vie), EP-03 (page carrière, candidature publique, ajout manuel), EP-04 (recherche, fiche, tags, fusion), EP-05 (Kanban, transitions avec motif, historique)
   - Écarts assumés : l'Admin a aussi les droits Recruteur (le PRD ne les lui donne pas explicitement). Les étapes sont copiées dans chaque offre. Les fichiers sont stockés sur le disque local (`storage/`). L'antivirus est simulé : il détecte la signature de test EICAR.
   - Reportés : extraction du texte des CV, modèles d'offre, déplacement en masse, recherche globale ⌘K, annulation d'une fusion
-- [ ] Lot 2 : collaboration, entretiens, communication (EP-06 à EP-08)
+- [x] **Lot 2 : collaboration, entretiens, communication** : EP-06 (équipe d'offre, grille d'évaluation versionnée), EP-07 (planification avec fuseau explicite, conflits, déplacement, annulation, scorecards avec brouillon et masquage anti-ancrage), EP-08 (emails candidats avec modèles et variables, timeline unifiée, commentaires d'équipe et notes privées)
+  - Écarts assumés : tout participant à un entretien peut soumettre une évaluation, Recruteur compris. La synchronisation des agendas Google et Microsoft (US-07.2) est reportée au Lot 4 : les participants reçoivent à la place une invitation `.ics` par email, mise à jour ou annulée à chaque changement.
+  - Reportés : prise de rendez-vous en libre-service par le candidat, rappels automatiques d'évaluation, mentions @ dans les commentaires
 - [ ] Lot 3 : analytics, automatisations, RGPD (EP-09 à EP-11)
 - [ ] Lot 4 : connecteurs (EP-12)
 - [ ] Lot 5 : offre d'embauche, IA d'assistance (EP-13, EP-14)

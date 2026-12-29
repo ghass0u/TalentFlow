@@ -13,7 +13,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Pool } from 'pg';
-import type { StageCategory } from '@talentflow/shared';
+import { utcToZonedParts, zonedTimeToUtc, type InterviewKind, type Recommendation, type ScoreLevel, type StageCategory } from '@talentflow/shared';
+import { createDefaultEmailTemplates, createDefaultScorecard } from '../collaboration/defaults';
 import { hashPassword } from '../common/crypto';
 import { newId } from '../common/ids';
 import { loadLocalEnv } from '../config/local-env';
@@ -35,6 +36,15 @@ const {
   tags,
   candidateTags,
   auditEvents,
+  jobTeamMembers,
+  interviews,
+  interviewParticipants,
+  interviewEvents,
+  scorecardSubmissions,
+  scorecardEvents,
+  comments,
+  communications,
+  emailTemplates,
 } = schema;
 
 export const DEMO_PASSWORD = 'demo-talentflow';
@@ -348,7 +358,7 @@ async function main() {
       };
 
       // Offres et pipelines
-      const jobInfo: Record<string, { id: string; stages: Record<string, { id: string; category: StageCategory }> }> = {};
+      const jobInfo: Record<string, { id: string; templateId: string; stages: Record<string, { id: string; category: StageCategory }> }> = {};
       for (const j of JOBS) {
         const id = newId();
         const opened = daysAgo(j.openedDaysAgo);
@@ -384,12 +394,13 @@ async function main() {
           stages[s.key] = { id: stageId, category: s.category };
           await tx.insert(jobStages).values({ id: stageId, tenantId, jobId: id, position, ...s });
         }
-        jobInfo[j.key] = { id, stages };
+        jobInfo[j.key] = { id, stages, templateId: await createDefaultScorecard(tx, tenantId, id, recruiter) };
         await audit('job.created', 'job', id, recruiter, opened);
         if (published) await audit('job.published', 'job', id, recruiter, opened);
       }
 
       // Candidats, candidatures, historique, CV
+      const apps: Record<string, { applicationId: string; candidateId: string; job: string; email: string | null; first: string }> = {};
       for (const c of CANDIDATES) {
         const candidateId = newId();
         const applied = daysAgo(c.appliedDaysAgo);
@@ -418,6 +429,13 @@ async function main() {
 
         const job = jobInfo[c.job]!;
         const applicationId = newId();
+        apps[`${c.first} ${c.last}`] = {
+          applicationId,
+          candidateId,
+          job: c.job,
+          first: c.first,
+          email: c.email ? `${slug(c.first)}.${slug(c.last)}@exemple.fr` : null,
+        };
         const steps = c.path ?? [];
         // Les transitions s'étalent entre la candidature et aujourd'hui.
         const stepDates = steps.map((_, i) => new Date(applied.getTime() + ((i + 1) * (Date.now() - applied.getTime())) / (steps.length + 1.5)));
@@ -516,6 +534,267 @@ async function main() {
           });
         }
       }
+
+      // ——— Lot 2 : équipe, entretiens, évaluations, commentaires, emails ———
+      const hm = userIds.hm!;
+      const interviewer = userIds.interviewer!;
+      await createDefaultEmailTemplates(tx, tenantId, admin);
+      await tx.insert(jobTeamMembers).values({
+        id: newId(),
+        tenantId,
+        jobId: jobInfo.fullstack!.id,
+        userId: interviewer,
+        addedBy: recruiter,
+        createdAt: daysAgo(30),
+      });
+      await audit('job.team_member_added', 'job', jobInfo.fullstack!.id, recruiter, daysAgo(30), { userId: interviewer });
+
+      const TZ = 'Europe/Paris';
+      /** Instant UTC d'une heure locale à Paris, `days` jours après aujourd'hui. */
+      const parisAt = (days: number, time: string) => zonedTimeToUtc(utcToZonedParts(new Date(Date.now() + days * DAY).toISOString(), TZ).date, time, TZ)!;
+      type Score = { by: string; levels: Record<string, ScoreLevel>; notes?: Record<string, string>; comment?: string; recommendation?: Recommendation };
+      const planInterview = async (o: {
+        candidate: string;
+        kind: InterviewKind;
+        days: number;
+        time: string;
+        minutes: number;
+        participants: string[];
+        location?: string;
+        meetingUrl?: string;
+        instructions?: string;
+        cancelReason?: string;
+        scorecards?: Score[];
+        drafts?: Score[];
+      }) => {
+        const a = apps[o.candidate]!;
+        const startAt = parisAt(o.days, o.time);
+        const endAt = new Date(startAt.getTime() + o.minutes * 60_000);
+        const createdAt = new Date(Math.min(startAt.getTime() - 3 * DAY, Date.now() - DAY));
+        const id = newId();
+        await tx.insert(interviews).values({
+          id,
+          tenantId,
+          applicationId: a.applicationId,
+          jobId: jobInfo[a.job]!.id,
+          kind: o.kind,
+          status: o.cancelReason ? 'cancelled' : 'scheduled',
+          startAt,
+          endAt,
+          timezone: TZ,
+          location: o.location ?? null,
+          meetingUrl: o.meetingUrl ?? null,
+          instructions: o.instructions ?? null,
+          cancelReason: o.cancelReason ?? null,
+          cancelledAt: o.cancelReason ? new Date(createdAt.getTime() + DAY) : null,
+          sequence: o.cancelReason ? 1 : 0,
+          createdBy: recruiter,
+          version: o.cancelReason ? 1 : 0,
+          createdAt,
+          updatedAt: createdAt,
+        });
+        for (const userId of o.participants) await tx.insert(interviewParticipants).values({ tenantId, interviewId: id, userId, createdAt });
+        await tx.insert(interviewEvents).values({ id: newId(), tenantId, interviewId: id, applicationId: a.applicationId, type: 'scheduled', actorId: recruiter, startAt, timezone: TZ, createdAt });
+        await audit('interview.scheduled', 'interview', id, recruiter, createdAt, { applicationId: a.applicationId });
+        if (o.cancelReason) {
+          const at = new Date(createdAt.getTime() + DAY);
+          await tx.insert(interviewEvents).values({ id: newId(), tenantId, interviewId: id, applicationId: a.applicationId, type: 'cancelled', actorId: recruiter, startAt, timezone: TZ, reason: o.cancelReason, createdAt: at });
+          await audit('interview.cancelled', 'interview', id, recruiter, at, { applicationId: a.applicationId });
+        }
+        const write = async (sc: Score, submitted: boolean, i: number) => {
+          const submissionId = newId();
+          const at = new Date(Math.min(endAt.getTime() + (2 + i * 3) * 3_600_000, Date.now() - 3_600_000));
+          const answers = Object.fromEntries(Object.entries(sc.levels).map(([k, level]) => [k, { level, note: sc.notes?.[k] ?? null }]));
+          await tx.insert(scorecardSubmissions).values({
+            id: submissionId,
+            tenantId,
+            interviewId: id,
+            interviewerId: sc.by,
+            templateId: jobInfo[a.job]!.templateId,
+            answers,
+            comment: sc.comment ?? null,
+            recommendation: sc.recommendation ?? null,
+            status: submitted ? 'submitted' : 'draft',
+            submittedAt: submitted ? at : null,
+            version: 1,
+            createdAt: at,
+            updatedAt: at,
+          });
+          if (submitted) {
+            await tx.insert(scorecardEvents).values({ id: newId(), tenantId, submissionId, applicationId: a.applicationId, type: 'submitted', actorId: sc.by, createdAt: at });
+            await audit('scorecard.submitted', 'scorecard', submissionId, sc.by, at, { interviewId: id });
+          }
+        };
+        for (const [i, sc] of (o.scorecards ?? []).entries()) await write(sc, true, i);
+        for (const [i, sc] of (o.drafts ?? []).entries()) await write(sc, false, i);
+        return id;
+      };
+
+      // Émilie : entretien technique passé, deux évaluations soumises.
+      await planInterview({
+        candidate: 'Émilie Chevalier',
+        kind: 'technical',
+        days: -8,
+        time: '14:00',
+        minutes: 90,
+        participants: [hm, interviewer],
+        location: 'Lumen Studio, 12 rue de la République, Lyon — salle Rhône',
+        instructions: 'Revue de code sur un exercice préparé, puis échange sur l’architecture d’une API multi-tenant.',
+        scorecards: [
+          {
+            by: hm,
+            levels: { competences_metier: 'exceeds', experience_pertinente: 'meets', communication: 'exceeds' },
+            notes: { competences_metier: 'A identifié deux problèmes de concurrence dans l’exercice et proposé un verrou optimiste.' },
+            comment: 'Explications claires, questions pertinentes sur notre organisation.',
+            recommendation: 'continue',
+          },
+          {
+            by: interviewer,
+            levels: { competences_metier: 'meets', experience_pertinente: 'meets', communication: 'meets' },
+            notes: { experience_pertinente: 'Quatre ans sur une plateforme SaaS B2B, migrations de schéma en production.' },
+            recommendation: 'continue',
+          },
+        ],
+      });
+
+      // Julien : entretien passé depuis plus de 24 h, Julie a évalué, Thomas pas encore (évaluation en retard).
+      await planInterview({
+        candidate: 'Julien Mercier',
+        kind: 'video',
+        days: -3,
+        time: '10:00',
+        minutes: 60,
+        participants: [hm, interviewer],
+        meetingUrl: 'https://visio.exemple.fr/lumen-julien-mercier',
+        instructions: 'Approfondir l’expérience front-end (React) et la conduite de projets en autonomie.',
+        scorecards: [
+          {
+            by: hm,
+            levels: { competences_metier: 'meets', experience_pertinente: 'to_explore', communication: 'meets' },
+            notes: { experience_pertinente: 'Peu d’exemples concrets sur React ; à vérifier lors d’un exercice.' },
+            recommendation: 'unsure',
+          },
+        ],
+      });
+
+      // Nicolas : entretien RH demain avec Karim et Thomas (brouillon déjà commencé par Thomas).
+      await planInterview({
+        candidate: 'Nicolas Faure',
+        kind: 'video',
+        days: 1,
+        time: '10:30',
+        minutes: 45,
+        participants: [recruiter, interviewer],
+        meetingUrl: 'https://visio.exemple.fr/lumen-nicolas-faure',
+        instructions: 'Présentation du poste, attentes, disponibilité. Thomas : questions sur l’encadrement d’équipe.',
+        drafts: [{ by: interviewer, levels: {}, notes: { competences_metier: 'Préparer : demander un exemple de revue de code menée avec un junior.' } }],
+      });
+
+      // Sarah : entretien sur site dans 3 jours avec Karim et Julie.
+      await planInterview({
+        candidate: 'Sarah Benali',
+        kind: 'onsite',
+        days: 3,
+        time: '15:00',
+        minutes: 60,
+        participants: [recruiter, hm],
+        location: 'Lumen Studio, 12 rue de la République, Lyon',
+      });
+
+      // Yanis : entretien annulé (désistement).
+      await planInterview({
+        candidate: 'Yanis Perrin',
+        kind: 'phone',
+        days: -5,
+        time: '11:00',
+        minutes: 30,
+        participants: [recruiter],
+        location: 'Appel au numéro du profil',
+        cancelReason: 'Le candidat a accepté une autre offre.',
+      });
+
+      // Élodie (Product Designer) : étude de cas passée, évaluée par Karim.
+      await planInterview({
+        candidate: 'Élodie Garnier',
+        kind: 'case_study',
+        days: -4,
+        time: '09:30',
+        minutes: 120,
+        participants: [recruiter],
+        location: 'Lumen Studio, Lyon',
+        scorecards: [
+          {
+            by: recruiter,
+            levels: { competences_metier: 'exceeds', experience_pertinente: 'exceeds', communication: 'meets' },
+            comment: 'Étude de cas restituée avec des parcours utilisateurs testés auprès de trois personnes.',
+            recommendation: 'continue',
+          },
+        ],
+      });
+
+      // Commentaires d'équipe et notes privées.
+      const comment = async (candidate: string, authorId: string, body: string, days: number, visibility: 'team' | 'private' = 'team') => {
+        const at = daysAgo(days);
+        const id = newId();
+        await tx.insert(comments).values({ id, tenantId, applicationId: apps[candidate]!.applicationId, authorId, body, visibility, createdAt: at, updatedAt: at });
+        await audit('comment.created', 'comment', id, authorId, at, { visibility });
+      };
+      await comment('Émilie Chevalier', hm, 'Très bon entretien technique. Je propose de passer à l’offre rapidement, une autre entreprise est en cours.', 7);
+      await comment('Émilie Chevalier', recruiter, 'Prétentions salariales confirmées dans la fourchette haute. Disponible sous un mois.', 6, 'private');
+      await comment('Julien Mercier', recruiter, 'Thomas, peux-tu ajouter ton évaluation ? Julie attend ton avis avant de décider.', 1);
+      await comment('Nicolas Faure', recruiter, 'Cooptation par Thomas. Profil senior, encadrement de trois développeurs actuellement.', 10);
+      await comment('Maxime Girard', recruiter, 'À rappeler mardi : il préfère être contacté en fin de journée.', 2, 'private');
+
+      // Emails déjà envoyés aux candidats.
+      const templateIds = Object.fromEntries(
+        (await tx.select({ id: emailTemplates.id, name: emailTemplates.name }).from(emailTemplates).where(eq(emailTemplates.tenantId, tenantId))).map((t) => [t.name, t.id]),
+      );
+      const email = async (candidate: string, template: string | null, subject: string, body: string, days: number, status: 'sent' | 'failed' = 'sent') => {
+        const a = apps[candidate]!;
+        if (!a.email) return;
+        const at = daysAgo(days);
+        const id = newId();
+        await tx.insert(communications).values({
+          id,
+          tenantId,
+          applicationId: a.applicationId,
+          candidateId: a.candidateId,
+          templateId: template ? (templateIds[template] ?? null) : null,
+          recipient: a.email,
+          subject,
+          body,
+          status,
+          providerId: status === 'sent' ? `demo-${id.slice(-8)}` : null,
+          errorCode: status === 'failed' ? 'PROVIDER_ERROR' : null,
+          sentAt: status === 'sent' ? at : null,
+          createdBy: recruiter,
+          createdAt: at,
+          updatedAt: at,
+        });
+        await audit('email.queued', 'communication', id, recruiter, at, { applicationId: a.applicationId });
+      };
+      await email(
+        'Nicolas Faure',
+        'Invitation à un entretien',
+        'Entretien pour le poste Développeur·se Full-stack',
+        'Bonjour Nicolas,\n\nMerci pour votre candidature. Nous vous proposons un entretien en visio demain à 10:30.\n\nBien cordialement,\nKarim Haddad\nLumen Studio',
+        2,
+      );
+      await email(
+        'Antoine Blanc',
+        'Réponse après étude du dossier',
+        'Votre candidature au poste Développeur·se Full-stack',
+        'Bonjour Antoine,\n\nMerci pour l’intérêt porté à Lumen Studio. Après étude de votre dossier, nous ne donnerons pas suite pour ce poste.\n\nBien cordialement,\nKarim Haddad\nLumen Studio',
+        8,
+      );
+      await email(
+        'Chloé Roux',
+        'Demande d’informations complémentaires',
+        'Quelques précisions sur votre candidature',
+        'Bonjour Chloé,\n\nPourriez-vous nous indiquer vos disponibilités et votre préavis ?\n\nBien cordialement,\nKarim Haddad\nLumen Studio',
+        5,
+        'failed',
+      );
     });
 
     console.log('Espace de démo créé : Lumen Studio (slug « demo »)\n');
