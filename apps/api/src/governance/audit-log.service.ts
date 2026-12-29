@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, lt, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, like, lt, or, type SQL } from 'drizzle-orm';
 import { AUDIT_ACTION_LABELS, type AuditEventDto } from '@talentflow/shared';
 import type { AuthContext } from '../auth/session.service';
 import { DbService } from '../db/db.service';
@@ -7,6 +7,8 @@ import { auditEvents, users } from '../db/schema';
 
 export interface AuditQuery {
   action?: string;
+  /** Famille d'actions (ex. « ai. » pour le journal du Copilot). */
+  actionPrefix?: string;
   actorId?: string;
   resourceType?: string;
   resourceId?: string;
@@ -24,6 +26,7 @@ export class AuditLogService {
     return this.db.withTenant(auth.tenantId, async (tx) => {
       const where: (SQL | undefined)[] = [
         q.action ? eq(auditEvents.action, q.action) : undefined,
+        q.actionPrefix ? like(auditEvents.action, `${q.actionPrefix.replace(/[%_\\]/g, '')}%`) : undefined,
         q.actorId ? eq(auditEvents.actorId, q.actorId) : undefined,
         q.resourceType ? eq(auditEvents.resourceType, q.resourceType) : undefined,
         q.resourceId ? eq(auditEvents.resourceId, q.resourceId) : undefined,

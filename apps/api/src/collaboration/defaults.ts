@@ -14,18 +14,24 @@ export const DEFAULT_CRITERIA: ScorecardCriterion[] = [
     label: 'Compétences métier',
     definition: 'Maîtrise des savoir-faire indispensables décrits dans l’offre, illustrée par des exemples concrets.',
     required: true,
+    evidence: 'Projets ou missions décrits, outils utilisés, rôle tenu et résultat obtenu.',
+    stage: 'both',
   },
   {
     key: 'experience_pertinente',
     label: 'Expérience pertinente',
     definition: 'Expériences comparables aux missions du poste : contexte, responsabilités, résultats obtenus.',
     required: true,
+    evidence: 'Postes ou projets comparables, durée, périmètre et responsabilités.',
+    stage: 'both',
   },
   {
     key: 'communication',
     label: 'Communication liée au poste',
     definition: 'Capacité à expliquer clairement une démarche ou un résultat, au niveau attendu pour le poste.',
     required: false,
+    evidence: 'Explication structurée d’un projet ou d’une décision pendant l’entretien.',
+    stage: 'interview',
   },
 ];
 

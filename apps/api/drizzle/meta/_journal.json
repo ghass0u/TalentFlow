@@ -57,6 +57,20 @@
       "when": 1798584290074,
       "tag": "0007_governance_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798586579065,
+      "tag": "0008_copilot",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798586585589,
+      "tag": "0009_copilot_rls",
+      "breakpoints": true
     }
   ]
 }

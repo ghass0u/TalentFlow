@@ -3,6 +3,7 @@ import type { ReadStream } from 'node:fs';
 import { and, eq } from 'drizzle-orm';
 import type { DocumentDto } from '@talentflow/shared';
 import { AuditService } from '../audit/audit.service';
+import { OutboxService } from '../outbox/outbox.service';
 import type { AuthContext } from '../auth/session.service';
 import { AppError, Errors } from '../common/errors';
 import { newId } from '../common/ids';
@@ -40,6 +41,7 @@ export class DocumentsService {
     private readonly storage: FileStorage,
     private readonly scanner: FileScanner,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
   ) {}
 
   /**
@@ -87,6 +89,8 @@ export class DocumentsService {
         resourceId: doc!.id,
         metadata: { candidateId: params.candidateId, mimeType: params.file.mimeType, size: params.file.size },
       });
+      // Extraction du texte (Copilot) hors de la requête : sans effet sur le dépôt si elle échoue.
+      await this.outbox.enqueue(tx, params.tenantId, { type: 'document.extract', payload: { documentId: doc!.id } });
       return toDocumentDto(doc!);
     } catch (err) {
       await this.storage.remove(key).catch((e) => this.logger.warn(`Nettoyage du fichier impossible : ${String(e)}`));

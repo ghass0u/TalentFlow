@@ -142,6 +142,16 @@ export const SCORE_LEVEL_LABELS: Record<ScoreLevel, string> = {
   meets: 'Conforme',
   exceeds: 'Dépasse les attentes',
 };
+/**
+ * Ancrages génériques de l'échelle unique, partagés par les évaluations et les
+ * guides d'entretien du Copilot. « Non évalué » = aucun niveau saisi.
+ */
+export const SCORE_LEVEL_ANCHORS: Record<ScoreLevel, string> = {
+  to_explore: 'La réponse ne fournit pas encore d’élément exploitable, ou seulement des éléments incomplets.',
+  meets: 'La réponse apporte des exemples précis et vérifiables liés au critère.',
+  exceeds: 'Les exemples montrent une maîtrise au-delà du niveau décrit dans l’offre.',
+};
+export const NOT_EVALUATED_LABEL = 'Non évalué';
 
 /** Avis humain facultatif : jamais calculé, jamais utilisé pour trier automatiquement. */
 export const RECOMMENDATIONS = ['do_not_continue', 'unsure', 'continue'] as const;
@@ -175,12 +185,24 @@ const PROTECTED_TERMS = [
   'syndica',
   'opinion politique',
   'opinions politiques',
+  // Copilot (spec §3.2, §10.4) : critères vagues ou subjectifs.
+  'bonne énergie',
+  'bonne présentation',
+  'dynamisme',
+  'jeune et dynamique',
+  'locuteur natif',
+  'locutrice native',
+  'native speaker',
+  'langue maternelle',
+  'compatibilité culturelle',
 ];
 
 export function protectedTermIn(text: string): string | null {
   const t = ` ${text.toLowerCase()} `;
   return PROTECTED_TERMS.find((term) => t.includes(term)) ?? null;
 }
+
+export const CRITERION_STAGES = ['both', 'screening', 'interview'] as const;
 
 export const scorecardCriterionSchema = z.object({
   key: z
@@ -199,9 +221,30 @@ export const scorecardCriterionSchema = z.object({
     .min(5, 'Décrivez ce qui est évalué')
     .max(300, '300 caractères maximum')
     .refine((v) => !protectedTermIn(v), 'Cette définition ne porte pas sur le poste : reformulez-la.'),
+  /** Obligatoire (`required`) ou souhaitable : n'entraîne jamais de rejet automatique. */
   required: z.boolean(),
+  /** Preuves attendues (spec Copilot §3.2) : ce qui, dans un dossier ou une réponse, documente le critère. */
+  evidence: z
+    .string()
+    .trim()
+    .max(300, '300 caractères maximum')
+    .refine((v) => !protectedTermIn(v), 'Ces preuves ne portent pas sur le poste : reformulez-les.')
+    .default(''),
+  /** Étape où le critère est examiné : lecture du dossier, entretien, ou les deux. */
+  stage: z.enum(CRITERION_STAGES).default('both'),
 });
-export type ScorecardCriterion = Required<z.infer<typeof scorecardCriterionSchema>>;
+export type ScorecardCriterion = Required<z.output<typeof scorecardCriterionSchema>>;
+export type CriterionStage = ScorecardCriterion['stage'];
+export const CRITERION_STAGE_LABELS: Record<CriterionStage, string> = {
+  screening: 'Lecture du dossier',
+  interview: 'Entretien',
+  both: 'Dossier et entretien',
+};
+
+/** Les grilles enregistrées avant le Copilot n'ont ni preuves ni étape. */
+export function normalizeCriterion(c: Partial<ScorecardCriterion> & { key: string; label: string; definition: string; required: boolean }): ScorecardCriterion {
+  return { key: c.key, label: c.label, definition: c.definition, required: c.required, evidence: c.evidence ?? '', stage: c.stage ?? 'both' };
+}
 
 export const updateScorecardTemplateSchema = z.object({
   criteria: z.array(scorecardCriterionSchema).min(1, 'Au moins un critère').max(12, '12 critères maximum'),

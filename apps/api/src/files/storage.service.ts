@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { createReadStream, type ReadStream } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { newId } from '../common/ids';
@@ -29,6 +29,10 @@ export class FileStorage {
 
   read(key: string): ReadStream {
     return createReadStream(this.pathFor(key));
+  }
+
+  async readBuffer(key: string): Promise<Buffer> {
+    return readFile(this.pathFor(key));
   }
 
   async remove(key: string): Promise<void> {

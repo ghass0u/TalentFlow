@@ -118,7 +118,20 @@ export class EmailsService {
     idempotencyKey: string | undefined,
     requestId: string | null,
   ): Promise<CommunicationDto> {
-    return this.db.withTenant(auth.tenantId, async (tx) => {
+    return this.db.withTenant(auth.tenantId, (tx) => this.sendInTx(tx, auth, applicationId, input, idempotencyKey, requestId));
+  }
+
+  /** Envoi dans la transaction appelante (utilisé aussi par les refus approuvés du Copilot). */
+  async sendInTx(
+    tx: Tx,
+    auth: AuthContext,
+    applicationId: string,
+    input: ComposeEmailInput,
+    idempotencyKey: string | undefined,
+    requestId: string | null,
+    auditMetadata: Record<string, unknown> = {},
+  ): Promise<CommunicationDto> {
+    {
       if (idempotencyKey) {
         const [existing] = await tx
           .select({ id: idempotencyKeys.resourceId })
@@ -165,11 +178,11 @@ export class EmailsService {
         action: 'email.queued',
         resourceType: 'communication',
         resourceId: id,
-        metadata: { applicationId, templateId: input.templateId ?? null },
+        metadata: { applicationId, templateId: input.templateId ?? null, ...auditMetadata },
         requestId,
       });
       return this.loadCommunication(tx, id);
-    });
+    }
   }
 
   /**
@@ -231,7 +244,7 @@ export class EmailsService {
     return { communicationId: id };
   }
 
-  private async resolve(tx: Tx, auth: AuthContext, applicationId: string, input: ComposeEmailInput): Promise<EmailPreviewDto> {
+  async resolve(tx: Tx, auth: AuthContext, applicationId: string, input: ComposeEmailInput): Promise<EmailPreviewDto> {
     const { application, job } = await this.access.getApplication(tx, auth, applicationId);
     const [sender] = await tx.select({ name: users.name }).from(users).where(eq(users.id, auth.userId));
     return this.resolveWith(tx, application, job, sender?.name ?? null, input);

@@ -10,7 +10,7 @@ import { jobs, jobTeamMembers, memberships, scorecardTemplates, users } from '..
 import { OutboxService } from '../outbox/outbox.service';
 import { RecruitingAccess } from '../recruiting/access';
 import { currentScorecardTemplate } from './defaults';
-import type { ScorecardCriterion } from '@talentflow/shared';
+import { normalizeCriterion, type ScorecardCriterion } from '@talentflow/shared';
 
 const keyFrom = (label: string) =>
   label
@@ -120,9 +120,9 @@ export class TeamService {
         let key = c.key ?? keyFrom(c.label);
         for (let i = 2; used.has(key); i++) key = `${keyFrom(c.label).slice(0, 28)}_${i}`;
         used.add(key);
-        return { key, label: c.label, definition: c.definition, required: c.required };
+        return { key, label: c.label, definition: c.definition, required: c.required, evidence: c.evidence ?? '', stage: c.stage ?? 'both' };
       });
-      const unchanged = JSON.stringify(criteria) === JSON.stringify(current.criteria);
+      const unchanged = JSON.stringify(criteria) === JSON.stringify((current.criteria as ScorecardCriterion[]).map(normalizeCriterion));
       if (!unchanged) {
         await tx.insert(scorecardTemplates).values({
           id: newId(),
@@ -149,7 +149,7 @@ export class TeamService {
 
   private async templateDto(tx: Tx, tenantId: string, job: typeof jobs.$inferSelect): Promise<ScorecardTemplateDto> {
     const t = await currentScorecardTemplate(tx, tenantId, job.id);
-    return { id: t.id, version: t.version, criteria: t.criteria as ScorecardCriterion[], hideFeedbackUntilSubmitted: job.hideFeedbackUntilSubmitted };
+    return { id: t.id, version: t.version, criteria: (t.criteria as ScorecardCriterion[]).map(normalizeCriterion), hideFeedbackUntilSubmitted: job.hideFeedbackUntilSubmitted };
   }
 
   private async load(tx: Tx, jobId: string): Promise<TeamMemberDto[]> {

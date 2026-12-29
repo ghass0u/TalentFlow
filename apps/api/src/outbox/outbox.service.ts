@@ -47,6 +47,8 @@ export type OutboxMessage =
   | { type: 'export.generate'; payload: { exportId: string } }
   /** Suppression de fichiers après effacement RGPD (hors transaction : effet externe). */
   | { type: 'storage.delete'; payload: { keys: string[] } }
+  | { type: 'ai.screen'; payload: { runId: string } }
+  | { type: 'document.extract'; payload: { documentId: string } }
   | {
       type: 'email.scorecard_reminder';
       payload: { to: string; name: string; candidateName: string; jobTitle: string; interviewId: string; startAt: string; timezone: string };

@@ -845,3 +845,158 @@ export const privacyRequestEvents = pgTable(
   },
   (t) => [index('privacy_request_events_idx').on(t.requestId, t.createdAt)],
 );
+
+// ─── Copilot IA (spec AI Recruiting Copilot) ─────────────────────────────────
+
+export const aiSettings = pgTable('ai_settings', {
+  tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id),
+  enabled: boolean('enabled').notNull().default(false),
+  missingNoticePolicy: text('missing_notice_policy', { enum: ['block', 'review'] }).notNull().default('review'),
+  /** Version de la notice candidat qui contient la mention IA. */
+  aiNoticeVersion: integer('ai_notice_version'),
+  version: integer('version').notNull().default(0),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Texte extrait d'un document, page par page (cache lié à l'empreinte du fichier). */
+export const documentTexts = pgTable(
+  'document_texts',
+  {
+    documentId: uuid('document_id').primaryKey().references(() => candidateDocuments.id),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    checksum: text('checksum').notNull(),
+    status: text('status', { enum: ['ok', 'empty', 'failed', 'unsupported'] }).notNull(),
+    pages: jsonb('pages').$type<string[]>().notNull().default([]),
+    extractedAt: ts('extracted_at').notNull().defaultNow(),
+  },
+);
+
+/** Analyse d'une candidature : la sortie est figée à la fin du traitement, une nouvelle analyse crée une nouvelle ligne. */
+export const aiAnalysisRuns = pgTable(
+  'ai_analysis_runs',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    jobId: uuid('job_id').notNull().references(() => jobs.id),
+    templateId: uuid('template_id').notNull().references(() => scorecardTemplates.id),
+    criteriaVersion: integer('criteria_version').notNull(),
+    /** Empreintes des documents analysés : un changement rend l'analyse périmée. */
+    documents: jsonb('documents').$type<{ id: string; checksum: string; name: string; status: string; pages: number }[]>().notNull().default([]),
+    provider: text('provider').notNull(),
+    modelVersion: text('model_version').notNull(),
+    promptVersion: text('prompt_version').notNull(),
+    status: text('status', { enum: ['queued', 'processing', 'ready_for_review', 'reviewed', 'failed', 'blocked_by_policy'] }).notNull(),
+    category: text('category', { enum: ['documented', 'to_clarify', 'incomplete', 'human_check'] }),
+    output: jsonb('output'),
+    limitations: jsonb('limitations').$type<string[]>().notNull().default([]),
+    errorCode: text('error_code'),
+    attempts: integer('attempts').notNull().default(0),
+    requestedBy: uuid('requested_by').references(() => users.id),
+    reviewedBy: uuid('reviewed_by').references(() => users.id),
+    reviewedAt: ts('reviewed_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    completedAt: ts('completed_at'),
+  },
+  (t) => [
+    index('ai_analysis_runs_application_idx').on(t.applicationId, t.createdAt),
+    uniqueIndex('ai_analysis_runs_active_uq').on(t.applicationId).where(sql`status IN ('queued', 'processing')`),
+  ],
+);
+
+/** Actions humaines sur une observation (append-only) : la sortie d'origine n'est jamais modifiée. */
+export const aiReviews = pgTable(
+  'ai_reviews',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    runId: uuid('run_id').notNull().references(() => aiAnalysisRuns.id),
+    criterionKey: text('criterion_key').notNull(),
+    decision: text('decision', { enum: ['confirmed', 'corrected', 'ignored'] }).notNull(),
+    correction: text('correction'),
+    correctedStatus: text('corrected_status'),
+    comment: text('comment'),
+    reviewerId: uuid('reviewer_id').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('ai_reviews_run_idx').on(t.runId, t.createdAt)],
+);
+
+export const interviewGuides = pgTable(
+  'interview_guides',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    jobId: uuid('job_id').notNull().references(() => jobs.id),
+    interviewId: uuid('interview_id').references(() => interviews.id),
+    runId: uuid('run_id').references(() => aiAnalysisRuns.id),
+    criteriaVersion: integer('criteria_version').notNull(),
+    language: text('language', { enum: ['fr', 'en'] }).notNull(),
+    durationMinutes: integer('duration_minutes').notNull(),
+    status: text('status', { enum: ['draft', 'shared'] }).notNull().default('draft'),
+    questions: jsonb('questions').notNull(),
+    modelVersion: text('model_version').notNull(),
+    promptVersion: text('prompt_version').notNull(),
+    version: integer('version').notNull().default(1),
+    generatedBy: uuid('generated_by').references(() => users.id),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    sharedBy: uuid('shared_by').references(() => users.id),
+    sharedAt: ts('shared_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('interview_guides_application_idx').on(t.applicationId, t.createdAt), index('interview_guides_interview_idx').on(t.interviewId)],
+);
+
+/** Versions d'un guide (append-only) : la version consultée pendant un entretien reste disponible. */
+export const interviewGuideVersions = pgTable(
+  'interview_guide_versions',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    guideId: uuid('guide_id').notNull().references(() => interviewGuides.id),
+    version: integer('version').notNull(),
+    questions: jsonb('questions').notNull(),
+    authorId: uuid('author_id').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('interview_guide_versions_uq').on(t.guideId, t.version)],
+);
+
+export const rejectionDrafts = pgTable(
+  'rejection_drafts',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    reason: text('reason').notNull(),
+    criterionKey: text('criterion_key'),
+    detail: text('detail'),
+    detailedFeedback: boolean('detailed_feedback').notNull().default(false),
+    language: text('language', { enum: ['fr', 'en'] }).notNull(),
+    status: text('status', { enum: ['draft', 'needs_revision', 'approved', 'sent', 'discarded'] }).notNull().default('draft'),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    /** Motif ayant servi à la génération : s'il change, le brouillon doit être révisé. */
+    generatedReason: text('generated_reason').notNull(),
+    modelVersion: text('model_version').notNull(),
+    promptVersion: text('prompt_version').notNull(),
+    version: integer('version').notNull().default(0),
+    generatedBy: uuid('generated_by').references(() => users.id),
+    reasonConfirmedBy: uuid('reason_confirmed_by').references(() => users.id),
+    reasonConfirmedAt: ts('reason_confirmed_at').notNull(),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvedAt: ts('approved_at'),
+    sentBy: uuid('sent_by').references(() => users.id),
+    sentAt: ts('sent_at'),
+    communicationId: uuid('communication_id').references(() => communications.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('rejection_drafts_application_idx').on(t.applicationId, t.createdAt),
+    uniqueIndex('rejection_drafts_open_uq').on(t.applicationId).where(sql`status IN ('draft', 'needs_revision', 'approved')`),
+  ],
+);

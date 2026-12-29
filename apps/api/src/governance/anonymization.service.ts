@@ -4,7 +4,13 @@ import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/errors';
 import type { Tx } from '../db/db.service';
 import {
+  aiAnalysisRuns,
+  aiReviews,
   applications,
+  documentTexts,
+  interviewGuides,
+  interviewGuideVersions,
+  rejectionDrafts,
   candidateDocuments,
   candidates,
   candidateTags,
@@ -81,6 +87,19 @@ export class AnonymizationService implements OnModuleInit {
       })
       .where(eq(candidates.id, candidate.id));
 
+    // Données dérivées par le Copilot : jamais conservées plus longtemps que leurs sources (spec §10.3).
+    if (appIds.length) {
+      const guideIds = (await tx.select({ id: interviewGuides.id }).from(interviewGuides).where(inArray(interviewGuides.applicationId, appIds))).map((g) => g.id);
+      if (guideIds.length) await tx.delete(interviewGuideVersions).where(inArray(interviewGuideVersions.guideId, guideIds));
+      await tx.delete(interviewGuides).where(inArray(interviewGuides.applicationId, appIds));
+      await tx.delete(rejectionDrafts).where(inArray(rejectionDrafts.applicationId, appIds));
+      const runIds = (await tx.select({ id: aiAnalysisRuns.id }).from(aiAnalysisRuns).where(inArray(aiAnalysisRuns.applicationId, appIds))).map((r) => r.id);
+      if (runIds.length) await tx.delete(aiReviews).where(inArray(aiReviews.runId, runIds));
+      await tx.delete(aiAnalysisRuns).where(inArray(aiAnalysisRuns.applicationId, appIds));
+    }
+    const docIds = (await tx.select({ id: candidateDocuments.id }).from(candidateDocuments).where(eq(candidateDocuments.candidateId, candidate.id))).map((d) => d.id);
+    if (docIds.length) await tx.delete(documentTexts).where(inArray(documentTexts.documentId, docIds));
+
     const docs = await tx.delete(candidateDocuments).where(eq(candidateDocuments.candidateId, candidate.id)).returning({ key: candidateDocuments.storageKey });
     await tx.delete(candidateTags).where(eq(candidateTags.candidateId, candidate.id));
 
@@ -120,7 +139,7 @@ export class AnonymizationService implements OnModuleInit {
       action: 'candidate.anonymized',
       resourceType: 'candidate',
       resourceId: candidate.id,
-      metadata: { reason: input.reason, applications: appIds.length, documents: docs.length },
+      metadata: { reason: input.reason, applications: appIds.length, documents: docs.length, aiData: 'deleted' },
       requestId: input.requestId ?? null,
     });
   }

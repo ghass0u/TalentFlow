@@ -153,6 +153,17 @@ describe("Journal d'audit immuable", () => {
       expect(protectedTables, table).toContain(table);
     }
   });
+
+  it('les revues et versions de guides du Copilot sont append-only, et une analyse produite est figée', async () => {
+    const { rows } = await ctx.owner.query<{ table: string; fn: string }>(`
+      SELECT c.relname AS table, p.proname AS fn FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
+      WHERE p.proname IN ('forbid_mutation_except_erasure', 'freeze_ai_output') AND NOT t.tgisinternal`);
+    const has = (table: string, fn: string) => rows.some((r) => r.table === table && r.fn === fn);
+    expect(has('ai_reviews', 'forbid_mutation_except_erasure')).toBe(true);
+    expect(has('interview_guide_versions', 'forbid_mutation_except_erasure')).toBe(true);
+    expect(has('ai_analysis_runs', 'freeze_ai_output')).toBe(true);
+  });
 });
 
 describe('Outbox', () => {

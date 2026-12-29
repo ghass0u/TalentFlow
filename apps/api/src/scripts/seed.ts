@@ -13,7 +13,21 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Pool } from 'pg';
-import { utcToZonedParts, zonedTimeToUtc, type InterviewKind, type Recommendation, type ScoreLevel, type StageCategory } from '@talentflow/shared';
+import {
+  aiNoticeSection,
+  normalizeCriterion,
+  utcToZonedParts,
+  zonedTimeToUtc,
+  type InterviewKind,
+  type Recommendation,
+  type ScoreLevel,
+  type ScorecardCriterion,
+  type StageCategory,
+} from '@talentflow/shared';
+import { extractPages } from '../copilot/extraction';
+import { pseudonymize, validateDraft, validateGuide, validateScreening } from '../copilot/gateway';
+import { APPROVED_MODELS, modelLabel, SimulatedProvider } from '../copilot/provider';
+import { makeTextPdf } from '../copilot/text-pdf';
 import { createDefaultEmailTemplates, createDefaultScorecard } from '../collaboration/defaults';
 import { hashPassword } from '../common/crypto';
 import { newId } from '../common/ids';
@@ -55,6 +69,14 @@ const {
   retentionTasks,
   privacyRequests,
   privacyRequestEvents,
+  aiSettings,
+  documentTexts,
+  aiAnalysisRuns,
+  aiReviews,
+  interviewGuides,
+  interviewGuideVersions,
+  rejectionDrafts,
+  scorecardTemplates,
 } = schema;
 
 export const DEMO_PASSWORD = 'demo-talentflow';
@@ -260,32 +282,114 @@ const CANDIDATES: CandidateSeed[] = [
   C('Paul', 'Muller', 'Étudiant en économie', 'Grenoble', 'data', 'careers_page', 78, [{ stage: 'rejected', reason: 'position_filled' }]),
 ];
 
-/** PDF d'une page avec quelques lignes de texte (Helvetica), pour des CV lisibles en démo. */
-function makePdf(lines: string[]): Buffer {
-  const esc = (s: string) =>
-    s
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^\x20-\x7e]/g, ' ')
-      .replace(/[\\()]/g, (c) => `\\${c}`);
-  const text = lines.map((l, i) => `BT /F1 ${i === 0 ? 20 : 12} Tf 72 ${760 - i * 26} Td (${esc(l)}) Tj ET`).join('\n');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-    `<< /Length ${Buffer.byteLength(text)} >>\nstream\n${text}\nendstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ];
-  let pdf = '%PDF-1.4\n';
-  const offsets: number[] = [];
-  objects.forEach((o, i) => {
-    offsets.push(Buffer.byteLength(pdf));
-    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
-  });
-  const xref = Buffer.byteLength(pdf);
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(pdf, 'latin1');
+/**
+ * Grille de l'offre Full-stack, utilisée par les évaluations et par le Copilot
+ * (source unique). Les clés des trois premiers critères restent celles des
+ * évaluations déjà saisies.
+ */
+const FULLSTACK_CRITERIA: ScorecardCriterion[] = [
+  {
+    key: 'competences_metier',
+    label: 'Développement TypeScript et React',
+    definition: 'Conception d’interfaces web maintenables en TypeScript avec React.',
+    required: true,
+    evidence: 'Projets front-end en React ou TypeScript, rôle tenu, contexte',
+    stage: 'both',
+  },
+  {
+    key: 'experience_pertinente',
+    label: 'API et bases de données',
+    definition: 'Conception d’API REST et modélisation de données PostgreSQL en production.',
+    required: true,
+    evidence: 'API REST, PostgreSQL, modélisation, migrations',
+    stage: 'both',
+  },
+  {
+    key: 'tests_automatises',
+    label: 'Tests automatisés',
+    definition: 'Mise en place de tests unitaires et end-to-end, intégration continue.',
+    required: false,
+    evidence: 'Tests unitaires, tests end-to-end, intégration continue',
+    stage: 'both',
+  },
+  {
+    key: 'communication',
+    label: 'Collaboration avec le produit',
+    definition: 'Travail avec designers et product managers : ateliers, arbitrages, refinement.',
+    required: false,
+    evidence: 'Ateliers, refinement, arbitrages',
+    stage: 'interview',
+  },
+];
+
+/** CV de démonstration (fictifs) : texte réellement extractible, sur une ou deux pages. */
+const CV_PAGES: Record<string, string[][]> = {
+  'Émilie Chevalier': [
+    [
+      'Émilie Chevalier — Développeuse senior',
+      'Expérience',
+      'Nordcloud SaaS (2021-2025) : développement front-end en React et TypeScript',
+      'd’un back-office multi-tenant utilisé par 400 entreprises clientes.',
+      'Conception d’API REST en Node.js et PostgreSQL, modélisation des données',
+      'et migrations de schéma en production.',
+    ],
+    [
+      'Qualité',
+      'Mise en place de tests unitaires (Vitest) et de tests end-to-end (Playwright),',
+      'intégrés à l’intégration continue GitLab.',
+      'Formation : Master informatique, Université Lyon 1.',
+    ],
+  ],
+  'Julien Mercier': [
+    [
+      'Julien Mercier — Ingénieur full-stack',
+      'Agence Pixel (2020-2025) : réalisation de sites et d’applications pour des PME.',
+      'Interfaces en React pour deux projets clients.',
+      'Développement d’API REST avec Node.js et PostgreSQL, modélisation des données clients.',
+      'Gestion de projet en autonomie, relation client.',
+    ],
+  ],
+  'Nicolas Faure': [
+    [
+      'Nicolas Faure — Lead développeur',
+      'Fintech Rhône (2019-2025) : encadrement d’une équipe de 5 développeurs.',
+      'Développement front-end React et TypeScript sur l’espace client.',
+      'Architecture des API REST et des bases PostgreSQL, migrations sans interruption.',
+    ],
+    ['Pratiques', 'Revue de code, tests ponctuels sur les modules critiques.', 'Animation des rituels agiles de l’équipe.'],
+  ],
+  'Sarah Benali': [
+    [
+      'Sarah Benali — Développeuse TypeScript',
+      'Studio Alpin (2022-2025) : développement front-end en TypeScript et React',
+      'd’une application de réservation, design system interne.',
+      'Consommation d’API GraphQL, tests unitaires avec Jest et intégration continue.',
+    ],
+  ],
+  'Chloé Roux': [
+    [
+      'Chloé Roux — Développeuse back-end Python',
+      'DataSoft (2021-2025) : services Python et Django, API REST et bases PostgreSQL.',
+      'Modélisation des données, migrations et optimisation des requêtes.',
+      'Tests unitaires avec pytest et intégration continue GitHub Actions.',
+    ],
+  ],
+  'Léa Fontaine': [
+    [
+      'Léa Fontaine — Développeuse full-stack',
+      'Maison Cadre (2022-2025) : développement d’un e-commerce en React et TypeScript.',
+      'API REST Node.js, base PostgreSQL et modélisation du catalogue.',
+      'Tests end-to-end avec Cypress.',
+    ],
+  ],
+  'Hugo Lambert': [['Hugo Lambert — Développeur React', 'Freelance (2023-2025) : intégration d’interfaces React pour des startups.', 'Animation d’ateliers avec les designers.']],
+};
+
+function cvPdf(c: { first: string; last: string; headline: string; city: string }): Buffer {
+  const name = `${c.first} ${c.last}`;
+  // Maxime : CV scanné (image), sans texte exploitable.
+  if (name === 'Maxime Girard') return makeTextPdf([[]]);
+  return makeTextPdf(CV_PAGES[name] ?? [[name, c.headline, `${c.city}, France`, '', 'CV de démonstration généré par TalentFlow.', 'Expérience, formation et compétences fictives.']]);
 }
 
 const slug = (s: string) =>
@@ -404,13 +508,21 @@ async function main() {
           stages[s.key] = { id: stageId, category: s.category };
           await tx.insert(jobStages).values({ id: stageId, tenantId, jobId: id, position, ...s });
         }
-        jobInfo[j.key] = { id, stages, templateId: await createDefaultScorecard(tx, tenantId, id, recruiter) };
+        let templateId: string;
+        if (j.key === 'fullstack') {
+          templateId = newId();
+          await tx.insert(scorecardTemplates).values({ id: templateId, tenantId, jobId: id, version: 1, criteria: FULLSTACK_CRITERIA, createdBy: recruiter, createdAt: opened });
+        } else {
+          templateId = await createDefaultScorecard(tx, tenantId, id, recruiter);
+        }
+        jobInfo[j.key] = { id, stages, templateId };
         await audit('job.created', 'job', id, recruiter, opened);
         if (published) await audit('job.published', 'job', id, recruiter, opened);
       }
 
       // Candidats, candidatures, historique, CV
       const apps: Record<string, { applicationId: string; candidateId: string; job: string; email: string | null; first: string }> = {};
+      const docs: Record<string, { id: string; checksum: string; name: string; pages: string[]; status: string }> = {};
       for (const c of CANDIDATES) {
         const candidateId = newId();
         const applied = daysAgo(c.appliedDaysAgo);
@@ -510,14 +622,7 @@ async function main() {
         });
 
         if (c.cv) {
-          const pdf = makePdf([
-            `${c.first} ${c.last}`,
-            c.headline,
-            `${c.city}, France`,
-            '',
-            'CV de démonstration généré par TalentFlow.',
-            'Expérience, formation et compétences fictives.',
-          ]);
+          const pdf = cvPdf(c);
           const key = `${tenantId}/${newId()}`;
           const path = join(storageRoot, key);
           await mkdir(dirname(path), { recursive: true });
@@ -542,6 +647,11 @@ async function main() {
             mimeType: 'application/pdf',
             size: pdf.length,
           });
+          // Texte extrait (prérequis du Copilot), comme le fait l'API après chaque dépôt.
+          const extracted = await extractPages(pdf, 'application/pdf');
+          const checksum = createHash('sha256').update(pdf).digest('hex');
+          await tx.insert(documentTexts).values({ documentId: docId, tenantId, checksum, status: extracted.status, pages: extracted.pages, extractedAt: applied });
+          docs[`${c.first} ${c.last}`] = { id: docId, checksum, name: `CV ${c.first} ${c.last}.pdf`, pages: extracted.pages, status: extracted.status };
         }
       }
 
@@ -688,7 +798,7 @@ async function main() {
       });
 
       // Nicolas : entretien RH demain avec Karim et Thomas (brouillon déjà commencé par Thomas).
-      await planInterview({
+      const nicolasInterview = await planInterview({
         candidate: 'Nicolas Faure',
         kind: 'video',
         days: 1,
@@ -993,12 +1103,184 @@ async function main() {
         await tx.insert(privacyRequestEvents).values({ id: newId(), tenantId, requestId: accessId, type, note, actorId: admin, createdAt: daysAgo(days) });
       }
       await audit('privacy.request.completed', 'privacy_request', accessId, admin, daysAgo(9), { type: 'access', outcome: 'done' });
+
+      // ——— Copilot IA (fournisseur simulé) ———
+      const model = APPROVED_MODELS[0]!;
+      const provider = new SimulatedProvider();
+      const aiNoticeAt = daysAgo(30);
+      await tx.insert(privacyNotices).values({ id: newId(), tenantId, version: 2, body: `${noticeBody}\n\n${aiNoticeSection('Lumen Studio')}`, publishedBy: admin, publishedAt: aiNoticeAt });
+      await audit('privacy_notice.published', 'privacy_notice', tenantId, admin, aiNoticeAt, { version: 2, ai: true });
+      await audit('ai.notice.published', 'ai_settings', tenantId, admin, aiNoticeAt, { noticeVersion: 2 });
+      await tx.execute(sql`UPDATE candidate_privacy_records SET notice_version = 'v2'
+        WHERE tenant_id = ${tenantId} AND info_status = 'informed' AND created_at >= ${aiNoticeAt}`);
+      await tx.insert(aiSettings).values({ tenantId, enabled: true, missingNoticePolicy: 'review', aiNoticeVersion: 2, version: 2, updatedBy: admin, updatedAt: daysAgo(29) });
+      await audit('ai.settings.updated', 'ai_settings', tenantId, admin, daysAgo(29), { enabled: true, missingNoticePolicy: 'review' });
+
+      const fullstackCriteria = FULLSTACK_CRITERIA.map(normalizeCriterion);
+      const analyze = async (name: string, o: { daysAgo: number; review?: 'all' | string[]; staleDocuments?: boolean }) => {
+        const a = apps[name]!;
+        const doc = docs[name];
+        const [cand] = await tx.select().from(candidates).where(eq(candidates.id, a.candidateId));
+        const documents = doc ? [{ id: doc.id, pages: doc.pages.map((p) => pseudonymize(p, cand!)) }] : [];
+        const result = validateScreening(await provider.screen({ promptVersion: model.promptVersions.screening, criteria: fullstackCriteria, documents }), fullstackCriteria, documents);
+        const [record] = await tx.select().from(candidatePrivacyRecords).where(eq(candidatePrivacyRecords.candidateId, a.candidateId));
+        const covered = record?.infoStatus === 'informed' && record.noticeVersion === 'v2';
+        const limitations = [
+          ...(covered ? [] : ['La personne n’a pas encore reçu la mention IA de la notice : analyse à signaler pour revue DPO.']),
+          ...result.limitations,
+          ...(doc?.status === 'empty' ? [`« ${doc.name} » ne contient pas de texte exploitable (document scanné ?).`] : []),
+        ];
+        const at = daysAgo(o.daysAgo);
+        const id = newId();
+        const reviewedAt = o.review === 'all' ? new Date(at.getTime() + 3_600_000) : null;
+        await tx.insert(aiAnalysisRuns).values({
+          id,
+          tenantId,
+          applicationId: a.applicationId,
+          jobId: jobInfo[a.job]!.id,
+          templateId: jobInfo[a.job]!.templateId,
+          criteriaVersion: 1,
+          documents: doc
+            ? [{ id: doc.id, checksum: o.staleDocuments ? 'version-precedente-du-cv' : doc.checksum, name: doc.name, status: doc.status, pages: doc.pages.length }]
+            : [],
+          provider: model.provider,
+          modelVersion: modelLabel(model),
+          promptVersion: model.promptVersions.screening,
+          status: o.review === 'all' ? 'reviewed' : 'ready_for_review',
+          category: result.category,
+          output: result.output,
+          limitations,
+          attempts: 1,
+          requestedBy: recruiter,
+          reviewedBy: o.review === 'all' ? recruiter : null,
+          reviewedAt,
+          createdAt: at,
+          completedAt: new Date(at.getTime() + 20_000),
+        });
+        await audit('ai.screening.requested', 'ai_analysis', id, recruiter, at, { applicationId: a.applicationId, criteriaVersion: 1, modelVersion: modelLabel(model), noticeCovered: covered });
+        await audit('ai.screening.completed', 'ai_analysis', id, null, new Date(at.getTime() + 20_000), {
+          applicationId: a.applicationId,
+          category: result.category,
+          modelVersion: modelLabel(model),
+          promptVersion: model.promptVersions.screening,
+          criteriaVersion: 1,
+          documents: documents.length,
+        });
+        const toReview = o.review === 'all' ? result.output.assessments.filter((x) => x.evidenceStatus !== 'not_applicable').map((x) => x.criterionKey) : (o.review ?? []);
+        for (const [i, key] of toReview.entries()) {
+          const rAt = new Date(at.getTime() + (10 + i) * 60_000);
+          await tx.insert(aiReviews).values({ id: newId(), tenantId, runId: id, criterionKey: key, decision: 'confirmed', reviewerId: recruiter, createdAt: rAt });
+          await audit('ai.review.recorded', 'ai_analysis', id, recruiter, rAt, { applicationId: a.applicationId, criterionKey: key, decision: 'confirmed', criteriaVersion: 1 });
+        }
+        if (reviewedAt) await audit('ai.review.completed', 'ai_analysis', id, recruiter, reviewedAt, { applicationId: a.applicationId, originalConsulted: true });
+        return { id, result };
+      };
+      await analyze('Émilie Chevalier', { daysAgo: 20, review: 'all' });
+      await analyze('Julien Mercier', { daysAgo: 6 });
+      const nicolasRun = await analyze('Nicolas Faure', { daysAgo: 4, review: ['competences_metier', 'experience_pertinente', 'tests_automatises'] });
+      await analyze('Sarah Benali', { daysAgo: 3 });
+      await analyze('Maxime Girard', { daysAgo: 2 });
+      await analyze('Chloé Roux', { daysAgo: 7, staleDocuments: true });
+
+      // Guide d'entretien de Nicolas, partagé à l'entretien de demain (Karim et Thomas).
+      const nicolas = apps['Nicolas Faure']!;
+      const clarifications = nicolasRun.result.output.assessments
+        .filter((x) => x.criterionKey === 'tests_automatises' && x.evidenceStatus === 'ambiguous')
+        .map((x) => ({
+          criterionKey: x.criterionKey,
+          label: 'Tests automatisés',
+          status: 'ambiguous' as const,
+          quote: x.evidence[0]?.quote.slice(0, 160) ?? null,
+          source: x.evidence[0] ? { documentId: x.evidence[0].documentId, page: x.evidence[0].page } : null,
+        }));
+      const guideQuestions = validateGuide(
+        await provider.interviewGuide({
+          promptVersion: model.promptVersions.guide,
+          language: 'fr',
+          durationMinutes: 45,
+          jobTitle: 'Développeur·se Full-stack',
+          criteria: fullstackCriteria.filter((c) => c.stage !== 'screening'),
+          clarifications,
+        }),
+        45,
+        new Set(fullstackCriteria.map((c) => c.key)),
+      );
+      const guideId = newId();
+      const guideAt = daysAgo(2);
+      const editedQuestions = [
+        ...guideQuestions,
+        {
+          id: `q${guideQuestions.length + 1}`,
+          criterionKey: null,
+          type: 'situation' as const,
+          core: false,
+          question: 'Comment organiseriez-vous l’accueil d’un développeur junior dans une équipe de cinq personnes ?',
+          context: 'Question ajoutée par Karim : le poste comprend du mentorat.',
+          source: null,
+          minutes: 5,
+          indicators: ['Étapes concrètes', 'Exemple vécu'],
+        },
+      ];
+      await tx.insert(interviewGuides).values({
+        id: guideId,
+        tenantId,
+        applicationId: nicolas.applicationId,
+        jobId: jobInfo.fullstack!.id,
+        interviewId: nicolasInterview,
+        runId: nicolasRun.id,
+        criteriaVersion: 1,
+        language: 'fr',
+        durationMinutes: 45,
+        status: 'shared',
+        questions: editedQuestions,
+        modelVersion: modelLabel(model),
+        promptVersion: model.promptVersions.guide,
+        version: 2,
+        generatedBy: recruiter,
+        updatedBy: recruiter,
+        sharedBy: recruiter,
+        sharedAt: new Date(guideAt.getTime() + 2 * 3_600_000),
+        createdAt: guideAt,
+        updatedAt: new Date(guideAt.getTime() + 3_600_000),
+      });
+      await tx.insert(interviewGuideVersions).values({ id: newId(), tenantId, guideId, version: 1, questions: guideQuestions, authorId: recruiter, createdAt: guideAt });
+      await tx.insert(interviewGuideVersions).values({ id: newId(), tenantId, guideId, version: 2, questions: editedQuestions, authorId: recruiter, createdAt: new Date(guideAt.getTime() + 3_600_000) });
+      await audit('ai.guide.generated', 'interview_guide', guideId, recruiter, guideAt, { applicationId: nicolas.applicationId, criteriaVersion: 1, modelVersion: modelLabel(model), promptVersion: model.promptVersions.guide, questions: guideQuestions.length, clarifications: clarifications.length });
+      await audit('ai.guide.updated', 'interview_guide', guideId, recruiter, new Date(guideAt.getTime() + 3_600_000), { applicationId: nicolas.applicationId, version: 2, questions: editedQuestions.length });
+      await audit('ai.guide.shared', 'interview_guide', guideId, recruiter, new Date(guideAt.getTime() + 2 * 3_600_000), { applicationId: nicolas.applicationId, interviewId: nicolasInterview, version: 2 });
+
+      // Brouillon de refus pour Rayan (refus décidé dans le pipeline : conditions incompatibles).
+      const rayan = apps['Rayan Michel']!;
+      const draft = validateDraft(
+        await provider.rejectionDraft({ promptVersion: model.promptVersions.rejection, language: 'fr', reason: 'scope_mismatch', criterionLabel: null, detail: null, detailedFeedback: true }),
+      );
+      const draftId = newId();
+      await tx.insert(rejectionDrafts).values({
+        id: draftId,
+        tenantId,
+        applicationId: rayan.applicationId,
+        reason: 'scope_mismatch',
+        detailedFeedback: true,
+        language: 'fr',
+        subject: draft.subject,
+        body: draft.body,
+        generatedReason: JSON.stringify(['scope_mismatch', null, null]),
+        modelVersion: modelLabel(model),
+        promptVersion: model.promptVersions.rejection,
+        generatedBy: recruiter,
+        reasonConfirmedBy: recruiter,
+        reasonConfirmedAt: daysAgo(1),
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      });
+      await audit('ai.rejection.drafted', 'rejection_draft', draftId, recruiter, daysAgo(1), { applicationId: rayan.applicationId, reason: 'scope_mismatch', criterionKey: null, detailedFeedback: true, modelVersion: modelLabel(model) });
     });
 
     console.log('Espace de démo créé : Lumen Studio (slug « demo »)\n');
     console.log(`Mot de passe commun : ${DEMO_PASSWORD}`);
     for (const a of ACCOUNTS) console.log(`  ${a.role.padEnd(15)} ${a.email}`);
     console.log('\nPage carrière publique : http://localhost:3000/careers/demo');
+    console.log('Copilot IA : activé (fournisseur simulé, aucun appel externe)');
   } finally {
     await pool.end();
   }

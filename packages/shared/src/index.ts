@@ -8,3 +8,5 @@ export * from './collaboration';
 export * from './collaboration-types';
 export * from './governance';
 export * from './governance-types';
+export * from './copilot';
+export * from './copilot-types';

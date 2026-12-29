@@ -57,6 +57,17 @@ export const PERMISSIONS = {
   /** Le Recruteur suit les statuts et enregistre les demandes (« exécution assistée »). */
   'privacy.read': ['admin', 'recruiter'],
   'privacy.requests.create': ['admin', 'recruiter'],
+
+  // Copilot IA — Hiring Manager limité aux offres de son scope.
+  'ai.settings.manage': ['admin'],
+  'ai.screening.run': ['admin', 'recruiter', 'hiring_manager'],
+  'ai.screening.review': ['admin', 'recruiter', 'hiring_manager'],
+  /** Interviewer : uniquement le guide partagé de ses entretiens. */
+  'ai.guides.manage': ['admin', 'recruiter', 'hiring_manager'],
+  'ai.guides.read': ['admin', 'recruiter', 'hiring_manager', 'interviewer'],
+  /** Écart assumé : pas de délégation au Hiring Manager pour les refus. */
+  'ai.rejections.manage': ['admin', 'recruiter'],
+  'ai.audit.read': ['admin', 'recruiter'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

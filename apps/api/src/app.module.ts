@@ -69,6 +69,17 @@ import { PrivacyService } from './governance/privacy.service';
 import { RemindersService } from './governance/reminders.service';
 import { RetentionService } from './governance/retention.service';
 import { SchedulerService } from './governance/scheduler.service';
+import {
+  AiAnalysesController,
+  AiSettingsController,
+  ApplicationCopilotController,
+  InterviewGuidesController,
+  RejectionDraftsController,
+} from './copilot/controllers';
+import { CopilotService } from './copilot/copilot.service';
+import { GuidesService } from './copilot/guides.service';
+import { AI_PROVIDER, SimulatedProvider } from './copilot/provider';
+import { RejectionsService } from './copilot/rejections.service';
 
 /** Socle partagé : configuration, base, audit, outbox, sessions. */
 @Global()
@@ -119,6 +130,11 @@ class CoreModule {}
     PrivacyRequestsController,
     PrivacyController,
     AuditController,
+    AiSettingsController,
+    ApplicationCopilotController,
+    AiAnalysesController,
+    InterviewGuidesController,
+    RejectionDraftsController,
   ],
   providers: [
     AuthService,
@@ -150,6 +166,11 @@ class CoreModule {}
     RetentionService,
     AuditLogService,
     SchedulerService,
+    // Fournisseur IA : simulé (aucun appel externe). Remplaçable sans changer les contrats.
+    { provide: AI_PROVIDER, useClass: SimulatedProvider },
+    CopilotService,
+    GuidesService,
+    RejectionsService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     // Ordre d'exécution : CSRF → session → permission.
     { provide: APP_GUARD, useClass: CsrfGuard },
