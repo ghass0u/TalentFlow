@@ -7,6 +7,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly fields: Record<string, string[]> = {},
+    readonly meta: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -43,6 +44,7 @@ export async function api<T>(method: Method, path: string, body?: unknown): Prom
       err?.code ?? 'HTTP_ERROR',
       err?.message ?? 'Une erreur inattendue est survenue.',
       err?.fields ?? {},
+      err?.meta ?? {},
     );
   }
   return data as T;

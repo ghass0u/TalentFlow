@@ -8,6 +8,7 @@ import { newId } from '../common/ids';
 import { DbService, isUniqueViolation } from '../db/db.service';
 import { memberships, signupRequests, tenants, users } from '../db/schema';
 import { OutboxService } from '../outbox/outbox.service';
+import { createDefaultSources } from '../recruiting/defaults';
 import { SessionService, type AuthContext } from './session.service';
 
 const SIGNUP_TOKEN_TTL_MS = 24 * 3600_000;
@@ -102,6 +103,7 @@ export class AuthService {
         const membershipId = newId();
 
         await tx.insert(tenants).values({ id: tenantId, name: request.organizationName, slug: request.slug });
+        await createDefaultSources(tx, tenantId);
         await tx.insert(users).values({
           id: userId,
           email: request.email,

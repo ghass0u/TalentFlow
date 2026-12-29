@@ -13,6 +13,8 @@ const envSchema = z.object({
   /** Désactivé en test : les tests déclenchent le traitement de l'outbox explicitement. */
   OUTBOX_POLLING: z.enum(['on', 'off']).default('on'),
   AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+  /** Dossier des fichiers candidats (stockage objet simulé en local). */
+  STORAGE_DIR: z.string().default('storage'),
 });
 
 export type AppConfig = z.infer<typeof envSchema> & { isProduction: boolean };

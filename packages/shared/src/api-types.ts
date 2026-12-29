@@ -1,7 +1,7 @@
 import type { InvitationStatus, MembershipStatus, Role } from './roles';
 
 export interface ApiError {
-  error: { code: string; message: string; fields?: Record<string, string[]> };
+  error: { code: string; message: string; fields?: Record<string, string[]>; meta?: Record<string, unknown> };
 }
 
 export interface TenantDto {

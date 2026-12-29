@@ -1,10 +1,14 @@
 import type { Role } from './roles';
 
 /**
- * Permissions au niveau du tenant (matrice RBAC §2.2). Les permissions dépendant
- * d'un scope (offres / entretiens assignés) seront ajoutées avec leurs epics.
- * Source de vérité unique : l'API applique ces règles côté serveur, le front
- * ne s'en sert que pour adapter l'affichage.
+ * Permissions par rôle (matrice RBAC §2.2). Le rôle ne suffit pas : l'API
+ * applique en plus un scope (ex. un Hiring Manager ne voit que les offres qui
+ * lui sont assignées). Source de vérité unique : l'API contrôle côté serveur, le
+ * front ne s'en sert que pour adapter l'affichage.
+ *
+ * Écart assumé avec la matrice du PRD : l'Admin dispose aussi des droits du
+ * Recruteur sur les offres, candidats et pipeline. Dans une PME, l'Admin qui
+ * crée l'espace est souvent aussi la personne qui recrute.
  */
 export const PERMISSIONS = {
   'tenant.settings.read': ['admin', 'recruiter'],
@@ -14,6 +18,19 @@ export const PERMISSIONS = {
   'members.update_role': ['admin'],
   'members.disable': ['admin'],
   'audit.read': ['admin'],
+
+  // Offres — Hiring Manager limité aux offres assignées (scope ASSIGNED_JOBS).
+  'jobs.read': ['admin', 'recruiter', 'hiring_manager'],
+  'jobs.create': ['admin', 'recruiter'],
+  'jobs.update': ['admin', 'recruiter', 'hiring_manager'],
+  'jobs.publish': ['admin', 'recruiter'],
+
+  // Candidats et candidatures — Hiring Manager en lecture, sur ses offres, avec données minimisées.
+  'candidates.read': ['admin', 'recruiter', 'hiring_manager'],
+  'candidates.write': ['admin', 'recruiter'],
+  'candidates.merge': ['admin', 'recruiter'],
+  'applications.write': ['admin', 'recruiter'],
+  'pipeline.move': ['admin', 'recruiter'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -21,6 +38,9 @@ export type Permission = keyof typeof PERMISSIONS;
 export function can(role: Role, permission: Permission): boolean {
   return (PERMISSIONS[permission] as readonly Role[]).includes(role);
 }
+
+/** Rôles qui voient toutes les offres du tenant (scope TENANT). */
+export const TENANT_WIDE_RECRUITING_ROLES: readonly Role[] = ['admin', 'recruiter'];
 
 /** Rôles qu'un Admin peut attribuer via invitation ou changement de rôle. */
 export const ASSIGNABLE_ROLES: readonly Role[] = ['admin', 'recruiter', 'hiring_manager', 'interviewer'];

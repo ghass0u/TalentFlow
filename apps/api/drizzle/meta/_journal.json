@@ -15,6 +15,20 @@
       "when": 1798569444562,
       "tag": "0001_rls_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798570720256,
+      "tag": "0002_recruiting",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798570720412,
+      "tag": "0003_recruiting_rls",
+      "breakpoints": true
     }
   ]
 }

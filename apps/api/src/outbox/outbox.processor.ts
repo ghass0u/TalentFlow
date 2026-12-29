@@ -102,6 +102,10 @@ export class OutboxProcessor implements OnApplicationBootstrap, OnModuleDestroy 
       await this.mailer.send(message);
       return;
     }
+    if (message.type.startsWith('event.')) {
+      // Aucun consommateur avant le moteur d'automatisations (Lot 3) : l'événement est conservé, marqué traité.
+      return;
+    }
     throw new Error(`Type d'événement inconnu : ${message.type}`);
   }
 }

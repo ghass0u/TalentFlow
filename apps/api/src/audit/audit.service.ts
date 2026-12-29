@@ -13,7 +13,20 @@ export type AuditAction =
   | 'member.role_changed'
   | 'member.disabled'
   | 'member.enabled'
-  | 'permission.denied';
+  | 'permission.denied'
+  | 'job.created'
+  | 'job.updated'
+  | 'job.published'
+  | 'job.paused'
+  | 'job.reopened'
+  | 'job.closed'
+  | 'candidate.created'
+  | 'candidate.updated'
+  | 'candidate.merged'
+  | 'application.created'
+  | 'document.uploaded'
+  | 'document.rejected'
+  | 'document.downloaded';
 
 export interface AuditEntry {
   tenantId: string;

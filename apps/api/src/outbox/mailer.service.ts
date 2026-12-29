@@ -41,7 +41,7 @@ export class MailerService {
     });
   }
 
-  render(message: OutboxMessage): Email {
+  render(message: OutboxMessage): Email | null {
     const web = this.config.WEB_ORIGIN;
     switch (message.type) {
       case 'email.signup_confirmation': {
@@ -71,6 +71,20 @@ export class MailerService {
           html: layout('Vous avez déjà un compte', paragraphs, { label: 'Se connecter', url }),
         };
       }
+      case 'email.application_received': {
+        const { firstName, jobTitle, organizationName, to } = message.payload;
+        const paragraphs = [
+          `Bonjour ${firstName},`,
+          `Nous avons bien reçu votre candidature au poste « ${jobTitle} » chez ${organizationName}.`,
+          'L’équipe recrutement reviendra vers vous après étude de votre dossier.',
+        ];
+        return {
+          to,
+          subject: `Candidature reçue : ${jobTitle}`,
+          text: paragraphs.join('\n\n'),
+          html: layout('Candidature bien reçue', paragraphs),
+        };
+      }
       case 'email.invitation': {
         const { organizationName, inviterName, role, token, to } = message.payload;
         const url = `${web}/invitations/accept#token=${token}`;
@@ -85,11 +99,14 @@ export class MailerService {
           html: layout(`Rejoignez ${organizationName}`, paragraphs, { label: "Accepter l'invitation", url }),
         };
       }
+      default:
+        return null;
     }
   }
 
   async send(message: OutboxMessage): Promise<void> {
     const email = this.render(message);
+    if (!email) return;
     await this.transport.sendMail({ from: this.config.MAIL_FROM, ...email });
   }
 }

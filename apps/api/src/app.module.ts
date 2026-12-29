@@ -19,6 +19,22 @@ import { InvitationsService } from './workspace/invitations.service';
 import { MembersController } from './workspace/members.controller';
 import { MembersService } from './workspace/members.service';
 import { TenantController } from './workspace/tenant.controller';
+import { FileScanner } from './files/scanner.service';
+import { FileStorage } from './files/storage.service';
+import { RecruitingAccess } from './recruiting/access';
+import { ApplicationFactory } from './recruiting/application-factory';
+import { CandidatesService } from './recruiting/candidates.service';
+import { CareersService } from './recruiting/careers.service';
+import {
+  ApplicationsController,
+  CandidatesController,
+  CareersController,
+  JobsController,
+  RecruitingRefsController,
+} from './recruiting/controllers';
+import { DocumentsService } from './recruiting/documents.service';
+import { JobsService } from './recruiting/jobs.service';
+import { PipelineService } from './recruiting/pipeline.service';
 
 /** Socle partagé : configuration, base, audit, outbox, sessions. */
 @Global()
@@ -51,11 +67,25 @@ class CoreModule {}
     TenantController,
     MembersController,
     InvitationsController,
+    JobsController,
+    RecruitingRefsController,
+    ApplicationsController,
+    CandidatesController,
+    CareersController,
   ],
   providers: [
     AuthService,
     MembersService,
     InvitationsService,
+    FileStorage,
+    FileScanner,
+    RecruitingAccess,
+    ApplicationFactory,
+    DocumentsService,
+    JobsService,
+    PipelineService,
+    CandidatesService,
+    CareersService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     // Ordre d'exécution : CSRF → session → permission.
     { provide: APP_GUARD, useClass: CsrfGuard },

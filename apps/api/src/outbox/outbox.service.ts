@@ -9,10 +9,17 @@ export type OutboxMessage =
   | {
       type: 'email.invitation';
       payload: { to: string; organizationName: string; inviterName: string; role: string; token: string };
+    }
+  | { type: 'email.application_received'; payload: { to: string; firstName: string; jobTitle: string; organizationName: string } }
+  /** Événements métier (PRD §1.6) : consommés par les automatisations (Lot 3). */
+  | { type: 'event.application_created'; payload: { applicationId: string; jobId: string; candidateId: string } }
+  | {
+      type: 'event.application_stage_changed';
+      payload: { applicationId: string; jobId: string; fromStageId: string | null; toStageId: string };
     };
 
 /** Champs effacés du payload une fois le message traité (jetons, adresses). */
-export const REDACTED_FIELDS = ['token', 'to'] as const;
+export const REDACTED_FIELDS = ['token', 'to', 'firstName'] as const;
 
 /**
  * Outbox transactionnel (PRD §1.6, NFR-07) : l'événement est enregistré dans la

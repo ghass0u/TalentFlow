@@ -27,6 +27,14 @@ function wrapAgent(raw: ReturnType<typeof request.agent>) {
     get: (url: string) => raw.get(url),
     post: (url: string, body?: object) => raw.post(url).set(CSRF).send(body ?? {}),
     patch: (url: string, body?: object) => raw.patch(url).set(CSRF).send(body ?? {}),
+    delete: (url: string) => raw.delete(url).set(CSRF),
+    /** Envoi multipart : champs texte + fichier facultatif. */
+    upload: (url: string, fields: Record<string, string>, file?: { name: string; content: Buffer }, headers: Record<string, string> = {}) => {
+      let req = raw.post(url).set(CSRF).set(headers);
+      for (const [k, v] of Object.entries(fields)) req = req.field(k, v);
+      if (file) req = req.attach('cv', file.content, file.name);
+      return req;
+    },
   };
 }
 export type Agent = ReturnType<typeof wrapAgent>;
@@ -79,7 +87,7 @@ export async function createTestContext(): Promise<TestContext> {
 export const unique = (prefix: string) => `${prefix}-${randomBytes(4).toString('hex')}`;
 
 export function lastTokenFor(ctx: TestContext, type: OutboxMessage['type'], to: string): string {
-  const msg = [...ctx.mailer.sent].reverse().find((m) => m.type === type && m.payload.to === to);
+  const msg = [...ctx.mailer.sent].reverse().find((m) => m.type === type && 'to' in m.payload && m.payload.to === to);
   if (!msg || !('token' in msg.payload)) throw new Error(`Aucun email ${type} pour ${to}`);
   return msg.payload.token;
 }
@@ -140,4 +148,53 @@ export async function auditActions(ctx: TestContext, tenantId: string): Promise<
     [tenantId],
   );
   return rows.map((r) => r.action);
+}
+
+// ─── Fixtures recrutement ─────────────────────────────────────────────────────
+
+export const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+/** PDF valide contenant la signature de test antivirus EICAR. */
+export const EICAR = Buffer.concat([PDF, Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')]);
+
+export const completeJob = {
+  title: 'Développeur·se backend',
+  department: 'Tech',
+  location: 'Lyon',
+  workplaceType: 'hybrid',
+  employmentType: 'cdi',
+  description: 'Vous rejoindrez une équipe de 6 personnes.\nStack : Node.js, PostgreSQL.',
+  salaryMin: 45000,
+  salaryMax: 55000,
+  currency: 'EUR',
+  salaryPeriod: 'yearly',
+};
+
+export async function createPublishedJob(ws: Workspace, overrides: Record<string, unknown> = {}) {
+  const job = (await ws.agent.post('/v1/jobs', { ...completeJob, ...overrides }).expect(201)).body;
+  return (await ws.agent.post(`/v1/jobs/${job.id}/publish`).expect(200)).body as {
+    id: string;
+    publicSlug: string;
+    publicUrl: string;
+    version: number;
+    stages: { id: string; key: string; category: string }[];
+  };
+}
+
+export async function sourceId(ws: Workspace, key: string): Promise<string> {
+  const list = (await ws.agent.get('/v1/sources').expect(200)).body as { id: string; name: string }[];
+  const names: Record<string, string> = { manual: 'Ajout manuel', careers_page: 'Page carrière', referral: 'Cooptation' };
+  return list.find((s) => s.name === names[key])!.id;
+}
+
+export async function createCandidate(ws: Workspace, fields: Record<string, string> = {}) {
+  const res = await ws.agent
+    .upload('/v1/candidates', {
+      firstName: 'Camille',
+      lastName: unique('Durand'),
+      sourceId: await sourceId(ws, 'manual'),
+      privacyInfoStatus: 'to_inform',
+      ...fields,
+    })
+    .expect(201);
+  return res.body as { id: string; version: number; applications: { id: string; version: number; stage: { id: string } }[] };
 }
