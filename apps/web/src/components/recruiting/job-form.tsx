@@ -103,6 +103,18 @@ export function JobForm({
               options={options(WORKPLACE_TYPES, WORKPLACE_TYPE_LABELS, 'Non précisé')}
               errors={errors.workplaceType}
             />
+            <TextField
+              label="Postes à pourvoir"
+              name="openings"
+              type="number"
+              min={1}
+              max={100}
+              inputMode="numeric"
+              defaultValue={job?.openings ?? 1}
+              hint="Plusieurs embauches possibles sur la même offre."
+              errors={errors.openings}
+              className="tabular"
+            />
           </div>
           <TextAreaField
             label="Description"

@@ -14,6 +14,7 @@ import {
   type Page,
 } from '@talentflow/shared';
 import { JobTeamTab } from '@/components/collaboration/job-team';
+import { ClosureDialog, ReopenDialog } from '@/components/offers/closure-dialog';
 import { JobDistributionTab } from '@/components/recruiting/job-distribution';
 import { AiPipelineBar } from '@/components/copilot/pipeline-bar';
 import { AiMarkersContext, Kanban, type PipelineFilters } from '@/components/recruiting/kanban';
@@ -49,7 +50,9 @@ function LifecycleActions({ job }: { job: JobDto }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
-  const [reason, setReason] = useState('');
+  const [reopening, setReopening] = useState(false);
+  const { data: me } = useMe();
+  const canClose = hasPermission(me, 'jobs.close');
   const [copied, setCopied] = useState(false);
 
   const action = useMutation({
@@ -94,9 +97,14 @@ function LifecycleActions({ job }: { job: JobDto }) {
             {job.status === 'paused' ? 'Rouvrir' : 'Publier'}
           </Button>
         )}
-        {job.status !== 'closed' && (
+        {job.status !== 'closed' && canClose && (
           <Button variant="secondary" onClick={() => setClosing(true)}>
             Clôturer
+          </Button>
+        )}
+        {job.status === 'closed' && canClose && (
+          <Button variant="secondary" onClick={() => setReopening(true)}>
+            Rouvrir le recrutement
           </Button>
         )}
       </div>
@@ -107,39 +115,8 @@ function LifecycleActions({ job }: { job: JobDto }) {
       )}
       {error && <p role="alert" className="text-sm text-danger-700">{error}</p>}
 
-      <Dialog
-        open={closing}
-        onOpenChange={setClosing}
-        title="Clôturer l’offre"
-        description="L’offre disparaît de la page carrière et n’accepte plus de candidature. Les candidatures en cours restent consultables."
-      >
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run('close', { reason });
-          }}
-        >
-          <TextAreaField
-            label="Motif de clôture"
-            name="reason"
-            rows={3}
-            required
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            hint="Par exemple : poste pourvu, budget annulé."
-            className="min-h-20"
-          />
-          <div className="flex justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={() => setClosing(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" variant="danger" loading={action.isPending} disabled={!reason.trim()}>
-              Clôturer l’offre
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+      {closing && <ClosureDialog job={job} onClose={() => setClosing(false)} />}
+      {reopening && <ReopenDialog job={job} onClose={() => setReopening(false)} />}
     </div>
   );
 }
@@ -229,6 +206,7 @@ function Details({ job }: { job: JobDto }) {
     ['Rémunération', salary],
     ['Responsable', job.owner?.name],
     ['Hiring Manager', job.hiringManager?.name],
+    ['Postes à pourvoir', `${job.openings} (${job.hired} pourvu${job.hired > 1 ? 's' : ''})`],
     ['Publiée le', job.publishedAt ? formatDate(job.publishedAt) : null],
     ['Clôturée le', job.closedAt ? `${formatDate(job.closedAt)}${job.closeReason ? ` — ${job.closeReason}` : ''}` : null],
   ];
@@ -328,6 +306,8 @@ export default function JobPage() {
             {[EMPLOYMENT_TYPE_LABELS[j.employmentType], j.department, j.location].filter(Boolean).join(' · ')}
             {' · '}
             <span className="tabular">{j.activeApplications}</span> candidature(s) en cours
+            {' · '}
+            <span className="tabular">{j.hired}</span>/<span className="tabular">{j.openings}</span> poste(s) pourvu(s)
           </p>
         </div>
         <div className="flex items-start gap-2">

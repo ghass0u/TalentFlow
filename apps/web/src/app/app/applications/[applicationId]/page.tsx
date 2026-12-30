@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import {
   INTERVIEW_KIND_LABELS,
@@ -12,6 +12,7 @@ import {
   type StageDto,
 } from '@talentflow/shared';
 import { CopilotTab } from '@/components/copilot/copilot-tab';
+import { OfferTab } from '@/components/offers/offer-tab';
 import { CommentComposer } from '@/components/collaboration/comments';
 import { EmailDialog } from '@/components/collaboration/email-dialog';
 import { InterviewDialog } from '@/components/collaboration/interview-dialog';
@@ -27,6 +28,7 @@ import { api, ApiError } from '@/lib/api';
 import { collabKeys, formatInterviewSlot, useApplication } from '@/lib/collaboration';
 import { formatDate, formatRelative } from '@/lib/format';
 import { keys } from '@/lib/recruiting';
+import { hasPermission, useMe } from '@/lib/session';
 
 const REASONS: Record<string, string> = { ...REJECTION_REASONS, ...WITHDRAWAL_REASONS };
 
@@ -130,7 +132,10 @@ export default function ApplicationPage() {
   const application = useApplication(applicationId);
   const [planning, setPlanning] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const [tab, setTab] = useState<'activity' | 'feedback' | 'copilot'>('activity');
+  const initialTab = useSearchParams().get('tab');
+  const [tab, setTab] = useState<'activity' | 'feedback' | 'copilot' | 'offer'>(initialTab === 'offer' ? 'offer' : 'activity');
+  const { data: me } = useMe();
+  const seesOffers = hasPermission(me, 'offers.read');
 
   if (application.isPending) {
     return (
@@ -204,6 +209,7 @@ export default function ApplicationPage() {
             ['activity', 'Activité'],
             ['feedback', `Évaluations (${a.scorecards.length})`],
             ['copilot', 'Copilot IA'],
+            ...(seesOffers ? ([['offer', 'Proposition']] as const) : []),
           ] as const
         ).map(([key, label]) => (
           <button
@@ -221,7 +227,9 @@ export default function ApplicationPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-6">
-          {tab === 'copilot' ? (
+          {tab === 'offer' ? (
+            <OfferTab applicationId={a.id} defaultContract="cdi" />
+          ) : tab === 'copilot' ? (
             <CopilotTab application={a} />
           ) : tab === 'activity' ? (
             <>
