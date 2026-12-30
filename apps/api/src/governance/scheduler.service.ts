@@ -4,6 +4,8 @@ import { DbService } from '../db/db.service';
 import { ExportsService } from './exports.service';
 import { RemindersService } from './reminders.service';
 import { RetentionService } from './retention.service';
+import { CalendarSyncService } from '../integrations/calendar-sync.service';
+import { SlackService } from '../integrations/slack.service';
 
 const TICK_MS = 60_000;
 const RETENTION_EVERY_MS = 24 * 3_600_000;
@@ -25,6 +27,8 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly reminders: RemindersService,
     private readonly exports: ExportsService,
     private readonly retention: RetentionService,
+    private readonly calendar: CalendarSyncService,
+    private readonly slack: SlackService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -41,6 +45,8 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       await this.db.withAdvisoryLock(SCHEDULER_LOCK, async () => {
         await this.reminders.run(now);
         await this.exports.purgeExpired(now);
+        await this.calendar.reconcile(now);
+        await this.slack.runScheduled(now);
         if (now.getTime() - this.lastRetention >= RETENTION_EVERY_MS) {
           await this.retention.runAll(now);
           this.lastRetention = now.getTime();

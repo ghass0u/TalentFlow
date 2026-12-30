@@ -17,6 +17,12 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
   /** Dossier des fichiers candidats (stockage objet simulé en local). */
   STORAGE_DIR: z.string().default('storage'),
+  /** Clé AES-256 (32 octets en base64) des jetons des connecteurs. Obligatoire en production. */
+  INTEGRATIONS_KEY: z.string().optional(),
+  /** Ancienne clé, acceptée en lecture pendant une rotation. */
+  INTEGRATIONS_KEY_PREVIOUS: z.string().optional(),
+  /** Secret HMAC des webhooks de livraison d'emails. Obligatoire en production. */
+  EMAIL_WEBHOOK_SECRET: z.string().min(16).optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema> & { isProduction: boolean };
@@ -26,7 +32,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!parsed.success) {
     throw new Error(`Configuration invalide : ${z.prettifyError(parsed.error)}`);
   }
-  return { ...parsed.data, isProduction: parsed.data.NODE_ENV === 'production' };
+  const isProduction = parsed.data.NODE_ENV === 'production';
+  if (isProduction && (!parsed.data.INTEGRATIONS_KEY || !parsed.data.EMAIL_WEBHOOK_SECRET)) {
+    throw new Error('Configuration invalide : INTEGRATIONS_KEY et EMAIL_WEBHOOK_SECRET sont obligatoires en production.');
+  }
+  return { ...parsed.data, isProduction };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

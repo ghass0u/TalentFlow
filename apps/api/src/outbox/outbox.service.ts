@@ -29,6 +29,8 @@ export type OutboxMessage =
         meetingUrl: string | null;
         reason?: string | null;
         organizerName: string;
+        /** Agenda synchronisé par TalentFlow : pas de pièce jointe .ics (évite le doublon). */
+        calendarSynced?: string | null;
       };
     }
   | { type: 'email.team_assignment'; payload: { to: string; name: string; jobTitle: string; jobId: string; addedBy: string } }
@@ -49,6 +51,10 @@ export type OutboxMessage =
   | { type: 'storage.delete'; payload: { keys: string[] } }
   | { type: 'ai.screen'; payload: { runId: string } }
   | { type: 'document.extract'; payload: { documentId: string } }
+  /** Lot 4 — connecteurs (traités hors transaction métier). */
+  | { type: 'calendar.sync'; payload: { interviewId: string; userId?: string } }
+  | { type: 'calendar.backfill'; payload: { userId: string } }
+  | { type: 'slack.deliver'; payload: { deliveryId: string } }
   | {
       type: 'email.scorecard_reminder';
       payload: { to: string; name: string; candidateName: string; jobTitle: string; interviewId: string; startAt: string; timezone: string };

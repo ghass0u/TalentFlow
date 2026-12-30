@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gt, inArray, lt, ne, or, sql, type SQL } from 'driz
 import type { ReadStream } from 'node:fs';
 import {
   can,
+  PROVIDER_INFO,
   zonedTimeToUtc,
   type DocumentDto,
   type InterviewConflictDto,
@@ -24,6 +25,7 @@ import {
   applications,
   candidateDocuments,
   candidates,
+  integrationConnections,
   interviewEvents,
   interviewParticipants,
   interviews,
@@ -511,6 +513,15 @@ export class InterviewsService {
       .where(eq(applications.id, interview.applicationId));
     const people = await tx.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, [...userIds, auth.userId]));
     const organizer = people.find((p) => p.id === auth.userId);
+    // Agenda connecté et synchronisé (Lot 4) : l'invitation .ics est omise pour éviter un doublon.
+    const synced = await tx
+      .select({ userId: integrationConnections.userId, provider: integrationConnections.provider, settings: integrationConnections.settings })
+      .from(integrationConnections)
+      .where(and(eq(integrationConnections.kind, 'calendar'), eq(integrationConnections.status, 'active'), inArray(integrationConnections.userId, userIds)));
+    const calendarOf = (userId: string) => {
+      const c = synced.find((x) => x.userId === userId && (x.settings as { syncEnabled?: boolean }).syncEnabled !== false);
+      return c ? PROVIDER_INFO[c.provider].label : null;
+    };
     for (const p of people.filter((x) => userIds.includes(x.id))) {
       await this.outbox.enqueue(tx, auth.tenantId, {
         type: 'email.interview',
@@ -530,6 +541,7 @@ export class InterviewsService {
           meetingUrl: interview.meetingUrl,
           reason: reason ?? null,
           organizerName: organizer?.name ?? 'L’équipe recrutement',
+          calendarSynced: calendarOf(p.id),
         },
       });
     }

@@ -105,6 +105,7 @@ export class MailerService {
           ...(p.change !== 'cancelled' ? [`Date : ${when}`] : []),
           ...(p.change !== 'cancelled' && (p.location || p.meetingUrl) ? [`Lieu : ${[p.location, p.meetingUrl].filter(Boolean).join(' — ')}`] : []),
           ...(p.reason ? [`Motif : ${p.reason}`] : []),
+          ...(p.calendarSynced ? [`L’entretien est ${p.change === 'cancelled' ? 'retiré de' : 'mis à jour dans'} votre agenda ${p.calendarSynced} automatiquement.`] : []),
           ...(p.change !== 'cancelled' ? ['Après l’entretien, remplissez votre évaluation depuis TalentFlow.'] : []),
         ];
         return {
@@ -112,21 +113,26 @@ export class MailerService {
           subject: `${title} : ${p.candidateName} — ${p.jobTitle}`,
           text: `${paragraphs.join('\n\n')}\n\n${url}`,
           html: layout(title, paragraphs, { label: 'Ouvrir l’entretien', url }),
-          icalEvent: {
-            method: p.change === 'cancelled' ? 'CANCEL' : 'REQUEST',
-            filename: 'entretien.ics',
-            content: buildIcs({
-              uid: `${p.interviewId}@talentflow`,
-              sequence: p.sequence,
-              method: p.change === 'cancelled' ? 'CANCEL' : 'REQUEST',
-              startAt: p.startAt,
-              endAt: p.endAt,
-              summary: `Entretien ${kind.toLowerCase()} — ${p.candidateName} (${p.jobTitle})`,
-              description: `Fiche entretien et évaluation : ${url}`,
-              location: p.location ?? p.meetingUrl,
-              attendee: p.to,
-            }),
-          },
+          // Agenda synchronisé : pas d'invitation .ics, qui créerait un doublon.
+          ...(p.calendarSynced
+            ? {}
+            : {
+                icalEvent: {
+                  method: p.change === 'cancelled' ? 'CANCEL' : 'REQUEST',
+                  filename: 'entretien.ics',
+                  content: buildIcs({
+                    uid: `${p.interviewId}@talentflow`,
+                    sequence: p.sequence,
+                    method: p.change === 'cancelled' ? 'CANCEL' : 'REQUEST',
+                    startAt: p.startAt,
+                    endAt: p.endAt,
+                    summary: `Entretien ${kind.toLowerCase()} — ${p.candidateName} (${p.jobTitle})`,
+                    description: `Fiche entretien et évaluation : ${url}`,
+                    location: p.location ?? p.meetingUrl,
+                    attendee: p.to,
+                  }),
+                },
+              }),
         };
       }
       case 'email.team_assignment': {

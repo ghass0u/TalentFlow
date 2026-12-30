@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Pool } from 'pg';
 import {
   aiNoticeSection,
+  PROVIDER_INFO,
   normalizeCriterion,
   utcToZonedParts,
   zonedTimeToUtc,
@@ -33,6 +34,10 @@ import { hashPassword } from '../common/crypto';
 import { newId } from '../common/ids';
 import { loadLocalEnv } from '../config/local-env';
 import * as schema from '../db/schema';
+import type { DbService } from '../db/db.service';
+import type { AppConfig } from '../config/config';
+import { SimulatedWorld } from '../integrations/providers';
+import { TokenCipher } from '../integrations/token-cipher';
 import { DEFAULT_PRIVACY_NOTICE_VERSION, DEFAULT_SOURCES, DEFAULT_STAGES } from '../recruiting/defaults';
 
 const {
@@ -77,6 +82,9 @@ const {
   interviewGuideVersions,
   rejectionDrafts,
   scorecardTemplates,
+  integrationConnections,
+  calendarSyncs,
+  slackDeliveries,
 } = schema;
 
 export const DEMO_PASSWORD = 'demo-talentflow';
@@ -216,8 +224,8 @@ const C = (
 
 const CANDIDATES: CandidateSeed[] = [
   // Développeur·se Full-stack — pipeline bien rempli
-  C('Léa', 'Fontaine', 'Développeuse full-stack chez Maison Cadre', 'Lyon', 'fullstack', 'careers_page', 2),
-  C('Hugo', 'Lambert', 'Développeur React', 'Villeurbanne', 'fullstack', 'careers_page', 3),
+  C('Léa', 'Fontaine', 'Développeuse full-stack chez Maison Cadre', 'Lyon', 'fullstack', 'linkedin_post', 2),
+  C('Hugo', 'Lambert', 'Développeur React', 'Villeurbanne', 'fullstack', 'linkedin_post', 3),
   C('Amina', 'Diallo', 'Ingénieure logiciel', 'Grenoble', 'fullstack', 'job_board', 4, [], { tags: ['Anglais courant'] }),
   C('Maxime', 'Girard', 'Développeur Node.js', 'Lyon', 'fullstack', 'linkedin', 9, [{ stage: 'screening' }], { tags: ['Senior'] }),
   C('Chloé', 'Roux', 'Développeuse back-end Python', 'Saint-Étienne', 'fullstack', 'careers_page', 11, [{ stage: 'screening' }]),
@@ -420,6 +428,9 @@ async function main() {
     }
 
     const passwordHash = await hashPassword(DEMO_PASSWORD);
+    // Fournisseurs simulés (Lot 4) : même clé de chiffrement que l'API.
+    const world = new SimulatedWorld({ system: db } as unknown as DbService);
+    const cipher = new TokenCipher({ INTEGRATIONS_KEY: process.env.INTEGRATIONS_KEY, INTEGRATIONS_KEY_PREVIOUS: process.env.INTEGRATIONS_KEY_PREVIOUS, NODE_ENV: 'test' } as unknown as AppConfig);
 
     await db.transaction(async (tx) => {
       const tenantId = newId();
@@ -869,7 +880,7 @@ async function main() {
       const templateIds = Object.fromEntries(
         (await tx.select({ id: emailTemplates.id, name: emailTemplates.name }).from(emailTemplates).where(eq(emailTemplates.tenantId, tenantId))).map((t) => [t.name, t.id]),
       );
-      const email = async (candidate: string, template: string | null, subject: string, body: string, days: number, status: 'sent' | 'failed' = 'sent') => {
+      const email = async (candidate: string, template: string | null, subject: string, body: string, days: number, status: 'sent' | 'failed' | 'delivered' | 'bounced' = 'sent') => {
         const a = apps[candidate]!;
         if (!a.email) return;
         const at = daysAgo(days);
@@ -884,9 +895,9 @@ async function main() {
           subject,
           body,
           status,
-          providerId: status === 'sent' ? `demo-${id.slice(-8)}` : null,
-          errorCode: status === 'failed' ? 'PROVIDER_ERROR' : null,
-          sentAt: status === 'sent' ? at : null,
+          providerId: status !== 'failed' ? `demo-${id.slice(-8)}` : null,
+          errorCode: status === 'failed' ? 'PROVIDER_ERROR' : status === 'bounced' ? 'BOUNCED' : null,
+          sentAt: status !== 'failed' ? at : null,
           createdBy: recruiter,
           createdAt: at,
           updatedAt: at,
@@ -899,6 +910,7 @@ async function main() {
         'Entretien pour le poste Développeur·se Full-stack',
         'Bonjour Nicolas,\n\nMerci pour votre candidature. Nous vous proposons un entretien en visio demain à 10:30.\n\nBien cordialement,\nKarim Haddad\nLumen Studio',
         2,
+        'delivered',
       );
       await email(
         'Antoine Blanc',
@@ -906,6 +918,7 @@ async function main() {
         'Votre candidature au poste Développeur·se Full-stack',
         'Bonjour Antoine,\n\nMerci pour l’intérêt porté à Lumen Studio. Après étude de votre dossier, nous ne donnerons pas suite pour ce poste.\n\nBien cordialement,\nKarim Haddad\nLumen Studio',
         8,
+        'bounced',
       );
       await email(
         'Chloé Roux',
@@ -1274,6 +1287,107 @@ async function main() {
         updatedAt: daysAgo(1),
       });
       await audit('ai.rejection.drafted', 'rejection_draft', draftId, recruiter, daysAgo(1), { applicationId: rayan.applicationId, reason: 'scope_mismatch', criterionKey: null, detailedFeedback: true, modelVersion: modelLabel(model) });
+
+      // ——— Lot 4 : connecteurs (fournisseurs simulés, aucun appel externe) ———
+      // Les jetons sont émis par le « monde » simulé et stockés chiffrés, comme après un vrai OAuth.
+      const web = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
+      const connection = async (o: { userId: string | null; provider: 'google_calendar' | 'microsoft_calendar' | 'slack'; account: string; status: 'active' | 'expired'; days: number; settings: Record<string, unknown>; error?: string }) => {
+        const calendar = o.provider !== 'slack';
+        await world.ensureAccount(o.provider, o.account, calendar ? { calendars: [{ id: 'primary', name: 'Agenda principal' }, { id: 'recrutement', name: 'Recrutement' }] } : { channels: [{ id: 'C-RECRUTEMENT', name: 'recrutement' }, { id: 'C-GENERAL', name: 'general' }, { id: 'C-TECH-HIRING', name: 'tech-hiring' }] });
+        const scopes = PROVIDER_INFO[o.provider].scopes.flatMap((x) => x.scope.split(' '));
+        const tokens = await world.issueTokens(o.provider, o.account, scopes, calendar);
+        const id = newId();
+        await tx.insert(integrationConnections).values({
+          id,
+          tenantId,
+          userId: o.userId,
+          provider: o.provider,
+          kind: calendar ? 'calendar' : 'chat',
+          status: o.status,
+          account: o.account,
+          scopes,
+          encryptedTokens: cipher.encryptJson({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt?.toISOString() ?? null }),
+          tokenExpiresAt: tokens.expiresAt,
+          settings: o.settings,
+          lastSyncAt: o.status === 'active' ? daysAgo(0) : daysAgo(2),
+          lastErrorCode: o.error ?? null,
+          lastErrorAt: o.error ? daysAgo(1) : null,
+          connectedBy: o.userId ?? admin,
+          createdAt: daysAgo(o.days),
+          updatedAt: daysAgo(o.error ? 1 : o.days),
+        });
+        await audit('integration.connected', 'integration_connection', id, o.userId ?? admin, daysAgo(o.days), { provider: o.provider });
+        return id;
+      };
+
+      // Karim : Google Agenda actif, avec des plages occupées hors TalentFlow ; ses entretiens à venir sont synchronisés au démarrage de l'API.
+      await connection({ userId: recruiter, provider: 'google_calendar', account: 'karim.haddad@agenda.simule', status: 'active', days: 20, settings: { syncEnabled: true, calendarId: 'primary' } });
+      const block = (days: number, from: string, to: string) => ({ start: parisAt(days, from).toISOString(), end: parisAt(days, to).toISOString() });
+      await world.put('google_calendar', 'account', 'karim.haddad@agenda.simule', 'karim.haddad@agenda.simule', {
+        calendars: [{ id: 'primary', name: 'Agenda principal' }, { id: 'recrutement', name: 'Recrutement' }],
+        busy: [block(1, '14:00', '15:00'), block(2, '09:00', '10:30'), block(3, '11:00', '12:00')],
+      });
+      await tx.insert(schema.outboxEvents).values({ id: newId(), tenantId, type: 'calendar.backfill', payload: { userId: recruiter } });
+
+      // Thomas : Microsoft 365 dont l'autorisation a été retirée ; l'entretien de Nicolas est « À resynchroniser ».
+      const thomasConn = await connection({ userId: interviewer, provider: 'microsoft_calendar', account: 'thomas.petit@agenda.simule', status: 'expired', days: 30, settings: { syncEnabled: true, calendarId: 'primary' }, error: 'invalid_grant' });
+      await world.setFault('microsoft_calendar', 'thomas.petit@agenda.simule', 'invalid_grant');
+      await tx.insert(calendarSyncs).values({
+        id: newId(),
+        tenantId,
+        interviewId: nicolasInterview,
+        userId: interviewer,
+        connectionId: thomasConn,
+        provider: 'microsoft_calendar',
+        calendarId: 'primary',
+        status: 'failed',
+        attempts: 1,
+        lastErrorCode: 'invalid_grant',
+        lastErrorAt: daysAgo(1),
+        createdAt: daysAgo(2),
+        updatedAt: daysAgo(1),
+      });
+      await audit('integration.expired', 'integration_connection', thomasConn, null, daysAgo(1), { provider: 'microsoft_calendar', code: 'invalid_grant' });
+      await notify(interviewer, 'integration.expired', 'Votre agenda Microsoft 365 doit être reconnecté', '/app/settings/integrations', 1, {
+        body: 'L’autorisation a été retirée chez le fournisseur. Vos entretiens restent dans TalentFlow ; reconnectez l’agenda pour les resynchroniser.',
+        dedupeKey: `integration-expired:${thomasConn}`,
+      });
+
+      // Sophie (Admin) : Slack connecté au canal #recrutement, avec un journal d'envois.
+      const slackConn = await connection({
+        userId: null,
+        provider: 'slack',
+        account: 'Lumen Studio',
+        status: 'active',
+        days: 25,
+        settings: { channelId: 'C-RECRUTEMENT', channelName: 'recrutement', events: ['application_received', 'interview_tomorrow', 'scorecard_overdue'] },
+      });
+      const fullstackId = jobInfo.fullstack!.id;
+      const deliveries: { event: string; key: string; text: string; days: number; status: 'sent' | 'failed'; errorCode?: string }[] = [
+        { event: 'test', key: 'test:seed', text: 'Notification de test TalentFlow : la connexion à Slack fonctionne.', days: 25, status: 'sent' },
+        { event: 'application_received', key: `application:${apps['Hugo Lambert']!.applicationId}`, text: `Nouvelle candidature reçue pour l’offre « Développeur·se Full-stack ». Ouvrir dans TalentFlow : ${web}/app/jobs/${fullstackId}`, days: 3, status: 'failed', errorCode: 'channel_not_found' },
+        { event: 'application_received', key: `application:${apps['Léa Fontaine']!.applicationId}`, text: `Nouvelle candidature reçue pour l’offre « Développeur·se Full-stack ». Ouvrir dans TalentFlow : ${web}/app/jobs/${fullstackId}`, days: 2, status: 'sent' },
+        { event: 'scorecard_overdue', key: `scorecard_overdue:${julienInterview}`, text: `Une évaluation est attendue depuis plus de 24 h pour l’offre « Développeur·se Full-stack ». Ouvrir l’entretien : ${web}/app/interviews/${julienInterview}`, days: 1, status: 'sent' },
+      ];
+      for (const d of deliveries) {
+        const at = new Date(daysAgo(d.days).getTime() + 60_000);
+        await tx.insert(slackDeliveries).values({
+          id: newId(),
+          tenantId,
+          connectionId: slackConn,
+          event: d.event,
+          dedupeKey: d.key,
+          channelId: 'C-RECRUTEMENT',
+          text: d.text,
+          status: d.status,
+          attempts: 1,
+          errorCode: d.errorCode ?? null,
+          externalId: d.status === 'sent' ? `sim-${at.getTime()}` : null,
+          createdAt: at,
+          sentAt: d.status === 'sent' ? at : null,
+        });
+      }
+      await audit('integration.test_sent', 'integration_connection', slackConn, admin, daysAgo(25), { provider: 'slack' });
     });
 
     console.log('Espace de démo créé : Lumen Studio (slug « demo »)\n');
@@ -1281,6 +1395,7 @@ async function main() {
     for (const a of ACCOUNTS) console.log(`  ${a.role.padEnd(15)} ${a.email}`);
     console.log('\nPage carrière publique : http://localhost:3000/careers/demo');
     console.log('Copilot IA : activé (fournisseur simulé, aucun appel externe)');
+    console.log('Intégrations : agendas et Slack simulés (Paramètres → Intégrations)');
   } finally {
     await pool.end();
   }

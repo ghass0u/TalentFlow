@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
-import type { CareersPageDto, PublicApplicationInput, PublicJobDto, PublicJobSummaryDto } from '@talentflow/shared';
+import { DIFFUSION_CHANNEL_INFO, DIFFUSION_CHANNELS, type CareersPageDto, type PublicApplicationInput, type PublicJobDto, type PublicJobSummaryDto } from '@talentflow/shared';
+import { APP_CONFIG, type AppConfig } from '../config/config';
 import { Errors, AppError } from '../common/errors';
 import { newId } from '../common/ids';
 import { DbService } from '../db/db.service';
@@ -34,6 +35,7 @@ export class CareersService {
     private readonly applicationFactory: ApplicationFactory,
     private readonly outbox: OutboxService,
     private readonly privacy: PrivacyService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async careersPage(tenantSlug: string): Promise<CareersPageDto> {
@@ -93,7 +95,13 @@ export class CareersService {
         if (inserted.length === 0) return; // double soumission : déjà traitée
       }
 
-      const [source] = await tx.select({ id: sources.id }).from(sources).where(eq(sources.key, 'careers_page'));
+      // Lien de diffusion suivi (Lot 4) : le canal fixe la source ; un canal inconnu est ignoré.
+      const channel = DIFFUSION_CHANNELS.find((c) => c === input.channel);
+      const sourceKey = channel ? DIFFUSION_CHANNEL_INFO[channel].sourceKey : 'careers_page';
+      const [source] =
+        (await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.key, sourceKey), eq(sources.isActive, true)))) ??
+        [];
+      const [fallback] = source ? [source] : await tx.select({ id: sources.id }).from(sources).where(eq(sources.key, 'careers_page'));
 
       // Même email = même personne dans le tenant. Le profil existant est relié,
       // mais jamais modifié par un formulaire public (pas d'écrasement par un tiers).
@@ -131,7 +139,7 @@ export class CareersService {
         tenantId: tenant.id,
         candidateId,
         jobId: job.id,
-        sourceId: source?.id ?? null,
+        sourceId: fallback?.id ?? null,
         ownerId: job.ownerId,
         actorId: null,
       });
@@ -152,6 +160,29 @@ export class CareersService {
         payload: { to: input.email, firstName: input.firstName, jobTitle: job.title, organizationName: tenant.name },
       });
     });
+  }
+
+  /** Flux des offres publiées (export simple pour les job boards, PRD §5.5 LinkedIn). */
+  async feed(tenantSlug: string): Promise<string> {
+    const [tenant] = await this.db.system.select().from(tenants).where(eq(tenants.slug, tenantSlug));
+    if (!tenant) throw Errors.notFound();
+    const rows = await this.db.withTenant(tenant.id, (tx) => tx.select().from(jobs).where(eq(jobs.status, 'open')).orderBy(desc(jobs.publishedAt)));
+    const x = (v: string | null | undefined) =>
+      (v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const base = `${this.config.WEB_ORIGIN}/careers/${tenant.slug}`;
+    const items = rows.map(
+      (j) => `  <job>
+    <id>${x(j.id)}</id>
+    <title>${x(j.title)}</title>
+    <company>${x(tenant.name)}</company>
+    <location>${x(j.location)}</location>
+    <employmentType>${x(j.employmentType)}</employmentType>
+    <url>${x(`${base}/${j.publicSlug}?canal=job_board`)}</url>
+    <publishedAt>${x(j.publishedAt?.toISOString())}</publishedAt>
+    <description>${x(j.description)}</description>
+  </job>`,
+    );
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<jobs organization="${x(tenant.name)}">\n${items.join('\n')}\n</jobs>\n`;
   }
 
   private async resolve(tenantSlug: string, publicSlug: string) {

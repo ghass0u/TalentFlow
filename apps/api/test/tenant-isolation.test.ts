@@ -129,6 +129,12 @@ describe('Base de données — RLS sur le rôle applicatif', () => {
     await asTenant(a.tenantId, async (c) => {
       await expect(c.query('SELECT password_hash FROM users')).rejects.toThrow(/permission denied/);
     });
+    // Lot 4 : « monde extérieur » simulé (jetons, événements) et reçus de webhooks, hors tenant.
+    for (const table of ['simulated_provider_records', 'webhook_receipts']) {
+      await asTenant(a.tenantId, async (c) => {
+        await expect(c.query(`SELECT 1 FROM ${table}`)).rejects.toThrow(/permission denied/);
+      });
+    }
   });
 });
 

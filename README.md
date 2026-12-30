@@ -77,6 +77,18 @@ Le Copilot est activé dans l'espace de démo, avec un **fournisseur simulé** :
 
 Où regarder : onglet « Copilot IA » d'une candidature, barre Copilot au-dessus du Kanban (mise en évidence par catégorie, sans masquage), Paramètres → Copilot IA (activation, modèle approuvé, journal), et la grille d'évaluation dans « Équipe et évaluation ».
 
+### Connecteurs (Lot 4)
+
+Google Agenda, Microsoft 365 et Slack sont des **fournisseurs simulés** : le parcours OAuth complet (état anti-CSRF, PKCE, consentement, jetons chiffrés) passe par un écran d'autorisation local, `/simulated-provider/authorize`. Aucun compte réel n'est contacté. Dans l'espace de démo :
+
+- **Karim** (Recruteur) : Google Agenda connecté. Ses entretiens à venir (Nicolas demain, Sarah dans 3 jours) sont ajoutés à son agenda au démarrage de l'API, sans le nom du candidat. Il a aussi des plages occupées (demain 14:00–15:00 notamment), visibles dans « Planifier un entretien ».
+- **Thomas** (Interviewer) : Microsoft 365 dont l'autorisation a été retirée. L'entretien de Nicolas est « À resynchroniser », avec une notification. Paramètres → Intégrations → « Reconnecter » relance la synchronisation.
+- **Sophie** (Admin) : Slack connecté au canal #recrutement, avec trois événements actifs et un journal d'envois (dont un échec « canal introuvable »). « Envoyer une notification de test » ajoute une ligne au journal.
+- **Julie** (Hiring Manager) : aucun agenda, pour tester la connexion de bout en bout.
+- Chaque connexion a un panneau « Fournisseur simulé : tester une panne » : indisponibilité, limite de débit, autorisation retirée, canal supprimé…
+- Offre « Développeur·se Full-stack » → onglet **Diffusion** : liens suivis par canal (Léa et Hugo sont arrivés par le lien LinkedIn) et flux XML public des offres publiées (`/api/v1/public/careers/demo/jobs.xml`).
+- Statuts de remise des emails : l'email à Nicolas est « Remis », celui à Antoine est « Non distribué » (timeline des candidatures).
+
 `pnpm db:fresh` efface la base de développement et recrée l'espace de démo.
 
 Les emails (invitations calendrier `.ics` comprises) arrivent dans Mailpit : http://localhost:8025.
@@ -113,5 +125,7 @@ Le pack de marque est dans `docs/brand/` (guide et SVG d'origine). Les fichiers 
 - [x] **Copilot IA** (`docs/AI_Recruiting_Copilot_Specification.md`) : lecture assistée du dossier avec citations sourcées et vérifiées, catégories de traitement sans score, revue humaine append-only (confirmer, corriger, ignorer) et analyses périmées quand la grille ou les documents changent ; guides d'entretien versionnés et partagés aux participants ; brouillons de refus à partir d'un motif confirmé, avec approbation puis envoi distincts ; passerelle serveur (champs interdits, inférences sensibles, pseudonymisation), registre de modèles, mention IA dans la notice, journal IA, suite d'évaluation
   - Écarts assumés : fournisseur simulé uniquement, appelé dans le processus de l'API (pas de service séparé). Une seule grille par offre sert aux évaluations et au Copilot, sans brouillon de grille distinct ni validation par le Hiring Manager. Les interviewers adaptent un guide partagé mais n'en génèrent pas. Pas de délégation des refus au Hiring Manager. Les données IA restent pendant l'archivage et sont supprimées à l'anonymisation.
   - Reportés : fournisseur réel (Anthropic ou autre), OCR des CV scannés, comparaison entre analyses successives
-- [ ] Lot 4 : connecteurs (EP-12)
+- [x] **Lot 4 : connecteurs** : EP-12 et US-07.2 (connexion d'agenda OAuth avec droits minimaux documentés et jetons chiffrés, synchronisation par participant sans doublon avec reprise et état « À resynchroniser », révocation à la déconnexion, disponibilités sans détail lors de la planification ; notifications Slack sans donnée candidat, avec canal, événements, test et journal ; suivi signé des remises d'emails ; diffusion des offres par liens suivis par canal et flux XML)
+  - Écarts assumés : fournisseurs simulés uniquement (pas d'adaptateur réel, aucun identifiant demandé). Les événements d'agenda portent le type d'entretien et l'offre, jamais le nom du candidat. À la déconnexion, les événements déjà créés restent dans l'agenda : seules les synchronisations futures s'arrêtent, et les invitations `.ics` reprennent. Pas de publication LinkedIn automatique (programme partenaires fermé) : lien suivi et flux à la place. Le webhook de remise (`POST /v1/webhooks/email`, signature HMAC `x-talentflow-signature`) n'est pas branché sur Mailpit en développement.
+  - Reportés : adaptateurs réels Google, Microsoft et Slack, sélection d'agendas partagés, créneaux proposés automatiquement
 - [ ] Lot 5 : offre d'embauche (EP-13 ; l'IA d'assistance EP-14 est couverte par le Copilot)

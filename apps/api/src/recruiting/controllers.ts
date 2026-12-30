@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Headers,
   HttpCode,
   Param,
@@ -323,6 +324,14 @@ export class CareersController {
   @Get(':tenantSlug')
   page(@Param('tenantSlug') tenantSlug: string) {
     return this.careers.careersPage(tenantSlug.slice(0, 64));
+  }
+
+  /** Flux XML des offres publiées (job boards, export simple). */
+  @Get(':tenantSlug/jobs.xml')
+  @Header('content-type', 'application/xml; charset=utf-8')
+  @Header('cache-control', 'public, max-age=300')
+  feed(@Param('tenantSlug') tenantSlug: string) {
+    return this.careers.feed(tenantSlug.slice(0, 64));
   }
 
   @Get(':tenantSlug/jobs/:jobSlug')

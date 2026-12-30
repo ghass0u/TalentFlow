@@ -233,7 +233,13 @@ export class ApplicationsService {
           type: `email.${r.c.status}`,
           at: r.c.createdAt.toISOString(),
           actor: r.c.createdBy ? { id: r.c.createdBy, name: r.name ?? '—' } : null,
-          summary: { queued: 'Email en cours d’envoi', sent: 'Email envoyé', failed: 'Échec de l’envoi d’un email' }[r.c.status],
+          summary: {
+            queued: 'Email en cours d’envoi',
+            sent: 'Email envoyé',
+            failed: 'Échec de l’envoi d’un email',
+            delivered: 'Email remis',
+            bounced: 'Email non distribué',
+          }[r.c.status],
           detail: r.c.subject,
           communication: toCommunicationDto(r.c, r.name, withRecipient),
         });

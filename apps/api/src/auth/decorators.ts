@@ -5,9 +5,13 @@ import type { AuthContext } from './session.service';
 
 export const IS_PUBLIC = 'tf:isPublic';
 export const REQUIRED_PERMISSION = 'tf:permission';
+export const SKIP_CSRF = 'tf:skipCsrf';
 
 /** Route accessible sans session (inscription, connexion, page carrière…). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
+
+/** Webhook entrant authentifié par signature (pas de cookie de session, donc pas de CSRF). */
+export const SkipCsrf = () => SetMetadata(SKIP_CSRF, true);
 
 /** Exige une permission du rôle courant, vérifiée côté serveur par PermissionGuard. */
 export const RequirePermission = (permission: Permission) => SetMetadata(REQUIRED_PERMISSION, permission);

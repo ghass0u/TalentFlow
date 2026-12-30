@@ -10,3 +10,5 @@ export * from './governance';
 export * from './governance-types';
 export * from './copilot';
 export * from './copilot-types';
+export * from './integrations';
+export * from './integrations-types';

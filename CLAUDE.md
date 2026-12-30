@@ -36,7 +36,7 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 
 - Le scope du Hiring Manager inclut aussi les offres où il est dans `job_team_members`. L'Interviewer n'accède qu'aux entretiens auxquels il participe : `interviewScope()` et `getInterview()` dans `access.ts`, ainsi que le CV via `/v1/interviews/:id/documents/:docId/download`. Il n'a pas accès à la candidature.
 - Les horaires sont saisis en date et heure locales avec un fuseau IANA, puis convertis par `zonedTimeToUtc` (shared). Une heure inexistante (passage à l'heure d'été) renvoie 422 sur `time`.
-- Les invitations aux participants sont des emails avec `.ics` (UID `<interviewId>@talentflow`, `SEQUENCE` incrémenté). Pas de synchronisation d'agenda avant le Lot 4.
+- Les invitations aux participants sont des emails avec `.ics` (UID `<interviewId>@talentflow`, `SEQUENCE` incrémenté). Depuis le Lot 4, un participant dont l'agenda est synchronisé ne reçoit plus le `.ics`.
 - Scorecards : une par participant et par entretien. La grille est versionnée (`scorecard_templates`, append-only), et chaque soumission référence sa version. La soumission n'est possible qu'après le début de l'entretien et verrouille l'évaluation. Seul `scorecards.reopen` peut rouvrir. Les évaluations des autres sont masquées tant que l'on n'a pas soumis la sienne : toujours pour un Interviewer, et selon `jobs.hide_feedback_until_submitted` pour les autres rôles.
 - Emails candidats : la ligne `communications` est créée en `queued` dans la transaction, puis l'outbox (`email.candidate_message`) l'envoie et la passe en `sent` ou `failed`. Ne jamais afficher « envoyé » avant ce retour. L'envoi exige un en-tête `Idempotency-Key`.
 - `interview_events` et `scorecard_events` sont append-only et alimentent la timeline (`ApplicationsService.timeline`), avec l'historique d'étapes, les commentaires et les communications.
@@ -62,6 +62,15 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 - La grille d'évaluation de l'offre est la source unique des critères (éléments attendus `evidence`, étape `stage`). Les anciennes grilles se lisent avec `normalizeCriterion()`.
 - Un brouillon de refus n'existe qu'après un refus décidé dans le pipeline, avec un motif confirmé par une personne. « Compétence non démontrée » exige une évaluation d'entretien sur ce critère. L'approbation et l'envoi sont deux actions distinctes, et l'envoi exige un `Idempotency-Key`.
 - Les événements d'audit sont préfixés `ai.` et portent les versions de modèle, de prompt et de grille, jamais le contenu.
+
+## Connecteurs (Lot 4)
+
+- Module `apps/api/src/integrations/`. Les fournisseurs passent par `ProviderRegistry` et les interfaces `CalendarProvider` et `ChatProvider` (`providers.ts`), en simulé uniquement. Le « monde extérieur » simulé vit dans `simulated_provider_records` (table système, inaccessible au rôle applicatif). Les erreurs fournisseur sont normalisées (`ProviderError`, codes dans `PROVIDER_ERROR_MESSAGES`).
+- OAuth : état haché, à usage unique, lié à l'utilisateur et valable 10 minutes (`oauth_states`), avec PKCE S256 et une URL de retour exacte. Les droits sont ceux de `PROVIDER_INFO` (chacun avec sa justification). S'il en manque un, la connexion est refusée et révoquée. Les jetons sont toujours chiffrés par `TokenCipher` (AES-256-GCM, `INTEGRATIONS_KEY`, rotation via `INTEGRATIONS_KEY_PREVIOUS`) et jamais renvoyés au front.
+- Tout appel fournisseur passe par `ConnectionsService.withAccess()` : rafraîchissement, une seule nouvelle tentative après `invalid_token`, et en cas d'autorisation perdue, statut `expired` avec audit et notification. `{ probe: true }` pour les lectures (listes d'agendas et de canaux) qui ne doivent pas effacer un état d'erreur.
+- Synchronisation d'agenda : outbox (`event.interview_*` → `calendar.sync`, `calendar.backfill`), plan en transaction, appels hors transaction, puis enregistrement. Une ligne `calendar_syncs` par (entretien, participant), clé d'idempotence `talentflow-<interviewId>-<userId>`, reprise avec backoff (5 essais), et réconciliation par le scheduler. L'entretien de l'ATS reste la référence : un échec n'annule jamais rien. Un participant synchronisé ne reçoit plus le `.ics`.
+- Minimisation : un événement d'agenda contient le type d'entretien, l'offre et un lien, jamais le nom du candidat. Un message Slack contient seulement l'offre et un lien authentifié, vérifié par `assertMinimal()`. Les plages occupées sont exposées sans titre.
+- Webhooks entrants : `@Public()` et `@SkipCsrf()`, signature HMAC sur le corps brut (`rawBody`), tolérance de 5 minutes, déduplication dans `webhook_receipts`, et statut qui ne revient jamais en arrière.
 
 ## UI
 

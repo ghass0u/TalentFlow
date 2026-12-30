@@ -80,6 +80,14 @@ import { CopilotService } from './copilot/copilot.service';
 import { GuidesService } from './copilot/guides.service';
 import { AI_PROVIDER, SimulatedProvider } from './copilot/provider';
 import { RejectionsService } from './copilot/rejections.service';
+import { CalendarSyncService } from './integrations/calendar-sync.service';
+import { ConnectionsService } from './integrations/connections.service';
+import { CalendarController, IntegrationsController, SimulatedProviderController, WebhooksController } from './integrations/controllers';
+import { DistributionService } from './integrations/distribution.service';
+import { ProviderRegistry, SimulatedWorld } from './integrations/providers';
+import { SlackService } from './integrations/slack.service';
+import { TokenCipher } from './integrations/token-cipher';
+import { WebhooksService } from './integrations/webhooks.service';
 
 /** Socle partagé : configuration, base, audit, outbox, sessions. */
 @Global()
@@ -135,6 +143,10 @@ class CoreModule {}
     AiAnalysesController,
     InterviewGuidesController,
     RejectionDraftsController,
+    IntegrationsController,
+    SimulatedProviderController,
+    CalendarController,
+    WebhooksController,
   ],
   providers: [
     AuthService,
@@ -171,6 +183,15 @@ class CoreModule {}
     CopilotService,
     GuidesService,
     RejectionsService,
+    // Connecteurs : fournisseurs simulés (Google, Microsoft, Slack), derrière des contrats internes.
+    TokenCipher,
+    SimulatedWorld,
+    ProviderRegistry,
+    ConnectionsService,
+    CalendarSyncService,
+    SlackService,
+    WebhooksService,
+    DistributionService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     // Ordre d'exécution : CSRF → session → permission.
     { provide: APP_GUARD, useClass: CsrfGuard },

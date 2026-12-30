@@ -247,6 +247,8 @@ export const publicApplicationSchema = z.object({
     .optional(),
   /** Champ piège anti-spam : rempli, la soumission est ignorée en simulant un succès. */
   website: z.string().max(500).optional(),
+  /** Canal de diffusion du lien suivi (Lot 4) ; inconnu, il est ignoré. */
+  channel: z.string().max(40).optional(),
 });
 export type PublicApplicationInput = z.infer<typeof publicApplicationSchema>;
 

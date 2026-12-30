@@ -8,6 +8,7 @@ export const DEFAULT_SOURCES = [
   { key: 'manual', name: 'Ajout manuel', category: 'manual' },
   { key: 'referral', name: 'Cooptation', category: 'referral' },
   { key: 'linkedin', name: 'LinkedIn (saisie manuelle)', category: 'sourcing' },
+  { key: 'linkedin_post', name: 'LinkedIn (lien de diffusion)', category: 'inbound' },
   { key: 'job_board', name: 'Job board', category: 'inbound' },
   { key: 'event', name: 'Événement / école', category: 'sourcing' },
   { key: 'unknown', name: 'Inconnue', category: 'unknown' },

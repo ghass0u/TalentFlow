@@ -9,7 +9,7 @@ import { loadLocalEnv } from './config/local-env';
 async function main() {
   loadLocalEnv();
   const config = loadConfig();
-  const app = await NestFactory.create(AppModule, { bodyParser: true });
+  const app = await NestFactory.create(AppModule, { bodyParser: true, rawBody: true });
   configureApp(app);
   await app.listen(config.API_PORT, '127.0.0.1');
   new Logger('Bootstrap').log(`API prête sur http://localhost:${config.API_PORT}`);

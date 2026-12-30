@@ -1,4 +1,6 @@
 import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { SKIP_CSRF } from '../auth/decorators';
 import type { Request } from 'express';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { Errors } from './errors';
@@ -16,11 +18,15 @@ export const CSRF_HEADER_VALUE = 'talentflow';
  */
 @Injectable()
 export class CsrfGuard implements CanActivate {
-  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly reflector: Reflector,
+  ) {}
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request>();
     if (SAFE_METHODS.has(req.method)) return true;
+    if (this.reflector.getAllAndOverride<boolean>(SKIP_CSRF, [context.getHandler(), context.getClass()])) return true;
     const origin = req.headers.origin;
     if (req.headers[CSRF_HEADER] !== CSRF_HEADER_VALUE) throw Errors.csrf();
     if (origin && origin !== this.config.WEB_ORIGIN) throw Errors.csrf();

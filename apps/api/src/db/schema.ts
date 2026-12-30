@@ -1000,3 +1000,130 @@ export const rejectionDrafts = pgTable(
     uniqueIndex('rejection_drafts_open_uq').on(t.applicationId).where(sql`status IN ('draft', 'needs_revision', 'approved')`),
   ],
 );
+
+// ─── Connecteurs (Lot 4) ──────────────────────────────────────────────────────
+
+/**
+ * Connexion à un fournisseur (PRD §5.1 IntegrationConnection). Agenda : une par
+ * utilisateur. Slack : une par tenant (user_id nul). Les jetons sont chiffrés
+ * (AES-256-GCM) et effacés à la déconnexion.
+ */
+export const integrationConnections = pgTable(
+  'integration_connections',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    userId: uuid('user_id').references(() => users.id),
+    provider: text('provider', { enum: ['google_calendar', 'microsoft_calendar', 'slack'] }).notNull(),
+    kind: text('kind', { enum: ['calendar', 'chat'] }).notNull(),
+    status: text('status', { enum: ['active', 'expired', 'error', 'revoked'] }).notNull().default('active'),
+    account: text('account'),
+    scopes: jsonb('scopes').$type<string[]>().notNull().default([]),
+    encryptedTokens: text('encrypted_tokens'),
+    tokenExpiresAt: ts('token_expires_at'),
+    /** Agenda : { syncEnabled, calendarId }. Slack : { channelId, channelName, events }. */
+    settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+    lastSyncAt: ts('last_sync_at'),
+    lastErrorCode: text('last_error_code'),
+    lastErrorAt: ts('last_error_at'),
+    version: integer('version').notNull().default(0),
+    connectedBy: uuid('connected_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    disconnectedAt: ts('disconnected_at'),
+  },
+  (t) => [
+    uniqueIndex('integration_connections_calendar_uq').on(t.tenantId, t.userId).where(sql`kind = 'calendar' AND status <> 'revoked'`),
+    uniqueIndex('integration_connections_chat_uq').on(t.tenantId, t.provider).where(sql`kind = 'chat' AND status <> 'revoked'`),
+  ],
+);
+
+/** État OAuth en cours (anti-CSRF, PKCE) : usage unique, 10 minutes. */
+export const oauthStates = pgTable('oauth_states', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  provider: text('provider').notNull(),
+  stateHash: text('state_hash').notNull().unique(),
+  encryptedVerifier: text('encrypted_verifier').notNull(),
+  expiresAt: ts('expires_at').notNull(),
+  usedAt: ts('used_at'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Synchronisation d'un entretien dans l'agenda d'un participant (US-07.2). */
+export const calendarSyncs = pgTable(
+  'calendar_syncs',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    interviewId: uuid('interview_id').notNull().references(() => interviews.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    connectionId: uuid('connection_id').notNull().references(() => integrationConnections.id),
+    provider: text('provider').notNull(),
+    calendarId: text('calendar_id'),
+    externalEventId: text('external_event_id'),
+    status: text('status', { enum: ['pending', 'synced', 'retrying', 'failed', 'revoked', 'removed'] }).notNull().default('pending'),
+    /** Séquence de l'entretien reflétée chez le fournisseur. */
+    syncedSequence: integer('synced_sequence'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: ts('next_attempt_at'),
+    lastErrorCode: text('last_error_code'),
+    lastErrorAt: ts('last_error_at'),
+    syncedAt: ts('synced_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('calendar_syncs_interview_user_uq').on(t.interviewId, t.userId), index('calendar_syncs_status_idx').on(t.tenantId, t.status)],
+);
+
+/** Journal des notifications Slack (US-12.2) : texte sans donnée candidat. */
+export const slackDeliveries = pgTable(
+  'slack_deliveries',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    connectionId: uuid('connection_id').notNull().references(() => integrationConnections.id),
+    event: text('event').notNull(),
+    dedupeKey: text('dedupe_key').notNull(),
+    channelId: text('channel_id').notNull(),
+    text: text('text').notNull(),
+    status: text('status', { enum: ['queued', 'sent', 'failed'] }).notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    errorCode: text('error_code'),
+    externalId: text('external_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    sentAt: ts('sent_at'),
+  },
+  (t) => [uniqueIndex('slack_deliveries_dedupe_uq').on(t.tenantId, t.dedupeKey), index('slack_deliveries_created_idx').on(t.tenantId, t.createdAt)],
+);
+
+/**
+ * Webhooks reçus (déduplication par identifiant d'événement du fournisseur).
+ * Table système : pas de tenant connu à la réception, accès propriétaire uniquement.
+ */
+export const webhookReceipts = pgTable('webhook_receipts', {
+  id: text('id').primaryKey(),
+  source: text('source').notNull(),
+  receivedAt: ts('received_at').notNull().defaultNow(),
+});
+
+/**
+ * « Monde extérieur » des fournisseurs simulés (agendas, Slack) : ce qui vivrait
+ * chez Google, Microsoft ou Slack. Table système, hors tenant, jamais exposée
+ * au rôle applicatif.
+ */
+export const simulatedProviderRecords = pgTable(
+  'simulated_provider_records',
+  {
+    id: uuid('id').primaryKey(),
+    provider: text('provider').notNull(),
+    kind: text('kind', { enum: ['code', 'token', 'event', 'message', 'account'] }).notNull(),
+    key: text('key').notNull(),
+    account: text('account').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('simulated_provider_records_uq').on(t.provider, t.kind, t.key), index('simulated_provider_records_account_idx').on(t.provider, t.account, t.kind)],
+);

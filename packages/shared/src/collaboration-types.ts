@@ -131,7 +131,9 @@ export type ApplicationEventType =
   | 'scorecard.reopened'
   | 'email.sent'
   | 'email.queued'
-  | 'email.failed';
+  | 'email.failed'
+  | 'email.delivered'
+  | 'email.bounced';
 
 export interface ApplicationEventDto {
   id: string;

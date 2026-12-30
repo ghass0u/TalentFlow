@@ -68,6 +68,10 @@ export const PERMISSIONS = {
   /** Écart assumé : pas de délégation au Hiring Manager pour les refus. */
   'ai.rejections.manage': ['admin', 'recruiter'],
   'ai.audit.read': ['admin', 'recruiter'],
+
+  // Connecteurs (Lot 4) — chaque membre connecte son propre agenda ; Slack est réglé par l'Admin.
+  'integrations.calendar.manage': ['admin', 'recruiter', 'hiring_manager', 'interviewer'],
+  'integrations.slack.manage': ['admin'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

@@ -345,10 +345,12 @@ export const composeEmailSchema = z.object({
 });
 export type ComposeEmailInput = z.infer<typeof composeEmailSchema>;
 
-export const COMMUNICATION_STATUSES = ['queued', 'sent', 'failed'] as const;
+export const COMMUNICATION_STATUSES = ['queued', 'sent', 'failed', 'delivered', 'bounced'] as const;
 export type CommunicationStatus = (typeof COMMUNICATION_STATUSES)[number];
 export const COMMUNICATION_STATUS_LABELS: Record<CommunicationStatus, string> = {
   queued: 'En cours d’envoi',
   sent: 'Envoyé',
   failed: 'Échec d’envoi',
+  delivered: 'Remis',
+  bounced: 'Non distribué',
 };

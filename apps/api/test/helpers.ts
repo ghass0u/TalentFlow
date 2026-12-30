@@ -67,7 +67,7 @@ export async function createTestContext(): Promise<TestContext> {
     .overrideProvider(MailerService)
     .useValue(mailer)
     .compile();
-  const app = moduleRef.createNestApplication({ logger: ['error'] });
+  const app = moduleRef.createNestApplication({ logger: ['error'], rawBody: true });
   configureApp(app);
   await app.init();
 
