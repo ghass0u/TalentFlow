@@ -9,3 +9,6 @@ coverage/
 storage/
 .DS_Store
 .scripts-build/
+
+# Template Slidesgo d’origine : licence, ne pas redistribuer
+case-study/template/
