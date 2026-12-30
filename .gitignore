@@ -12,3 +12,6 @@ storage/
 
 # Template Slidesgo d’origine : licence, ne pas redistribuer
 case-study/template/
+
+# Présentation commerciale : gardée en local, hors dépôt
+docs/presentation/commerciale/

@@ -4,15 +4,14 @@
 
 Projet personnel, conçu et développé avec Claude Code. C'est un prototype : l'IA, les agendas et Slack sont simulés, et toutes les données sont fictives.
 
-![Le pipeline d'une offre dans TalentFlow, avec la barre du Copilot IA](case-study/captures/01-pipeline.png)
+![La page de connexion de TalentFlow, avec les comptes de démo en un clic](case-study/captures/annexe/a01-connexion.png)
 
-## Les présentations
+## Les documents
 
-| Document | Pour qui | Contenu |
-|---|---|---|
-| [Étude de cas (PDF)](case-study/TalentFlow-etude-de-cas.pdf) | Recruteurs, équipes produit | Le cadrage, les rôles, le Copilot et ses limites, ma méthode avec Claude Code, et une annexe avec tous les écrans |
-| [Présentation commerciale (PDF)](docs/presentation/TalentFlow-presentation-commerciale.pdf) | Prospects | Le problème, la solution, la démo du pipeline et du Copilot, le positionnement |
-| [Guide de test (PDF)](docs/presentation/TalentFlow-tests-et-fonctionnalites.pdf) | Toute personne qui teste | Les 35 fonctionnalités, avec le compte à utiliser, les étapes et le résultat attendu |
+| Document | Contenu |
+|---|---|
+| [Présentation du projet (PDF)](case-study/TalentFlow-etude-de-cas.pdf) | Le cadrage, les rôles, le Copilot et ses limites, ma méthode avec Claude Code, et une annexe avec tous les écrans |
+| [Guide de test (PDF)](docs/presentation/TalentFlow-tests-et-fonctionnalites.pdf) | Les 35 fonctionnalités, avec le compte à utiliser, les étapes et le résultat attendu |
 
 ## Le produit
 
