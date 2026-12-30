@@ -114,6 +114,7 @@ export class JobsService {
         salaryPeriod: input.salaryPeriod ?? null,
         ownerId: input.ownerId ?? auth.userId,
         hiringManagerId: input.hiringManagerId ?? null,
+        openings: input.openings ?? 1,
         createdBy: auth.userId,
       });
       await createDefaultStages(tx, auth.tenantId, id);
@@ -287,7 +288,7 @@ export class JobsService {
     }
   }
 
-  private async loadDto(tx: Tx, auth: AuthContext, jobId: string): Promise<JobDto> {
+  async loadDto(tx: Tx, auth: AuthContext, jobId: string): Promise<JobDto> {
     const [row] = await tx
       .select({ job: jobs, ownerName: ownerUser.name, hmName: hmUser.name, tenantSlug: tenants.slug })
       .from(jobs)
@@ -297,12 +298,16 @@ export class JobsService {
       .where(and(eq(jobs.id, jobId), this.access.jobScope(auth)));
     if (!row) throw Errors.notFound();
 
-    const [stages, [active]] = await Promise.all([
+    const [stages, [active], [hired]] = await Promise.all([
       tx.select().from(jobStages).where(and(eq(jobStages.jobId, jobId), eq(jobStages.isActive, true))).orderBy(asc(jobStages.position)),
       tx
         .select({ n: count() })
         .from(applications)
         .where(and(eq(applications.jobId, jobId), eq(applications.status, 'active'))),
+      tx
+        .select({ n: count() })
+        .from(applications)
+        .where(and(eq(applications.jobId, jobId), eq(applications.status, 'hired'))),
     ]);
 
     const { job } = row;
@@ -318,6 +323,9 @@ export class JobsService {
       publicUrl: job.publicSlug ? `${this.config.WEB_ORIGIN}/careers/${row.tenantSlug}/${job.publicSlug}` : null,
       closedAt: job.closedAt?.toISOString() ?? null,
       closeReason: job.closeReason,
+      closeReasonCode: job.closeReasonCode,
+      openings: job.openings,
+      hired: hired?.n ?? 0,
       createdAt: job.createdAt.toISOString(),
       version: job.version,
       stages: stages.map(toStageDto),

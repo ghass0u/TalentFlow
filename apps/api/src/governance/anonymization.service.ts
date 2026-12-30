@@ -17,6 +17,9 @@ import {
   comments,
   communications,
   interviews,
+  offerEvents,
+  offers,
+  offerVersions,
 } from '../db/schema';
 import { FileStorage } from '../files/storage.service';
 import { OutboxProcessor } from '../outbox/outbox.processor';
@@ -97,6 +100,16 @@ export class AnonymizationService implements OnModuleInit {
       if (runIds.length) await tx.delete(aiReviews).where(inArray(aiReviews.runId, runIds));
       await tx.delete(aiAnalysisRuns).where(inArray(aiAnalysisRuns.applicationId, appIds));
     }
+    // Propositions d'embauche : conditions et documents nominatifs supprimés avec le dossier.
+    const offerRows = await tx.select({ id: offers.id }).from(offers).where(eq(offers.candidateId, candidate.id));
+    const offerKeys: string[] = [];
+    if (offerRows.length) {
+      const ids = offerRows.map((o) => o.id);
+      const versions = await tx.delete(offerVersions).where(inArray(offerVersions.offerId, ids)).returning({ key: offerVersions.documentKey });
+      offerKeys.push(...versions.map((v) => v.key).filter((k): k is string => Boolean(k)));
+      await tx.delete(offerEvents).where(inArray(offerEvents.offerId, ids));
+      await tx.delete(offers).where(inArray(offers.id, ids));
+    }
     const docIds = (await tx.select({ id: candidateDocuments.id }).from(candidateDocuments).where(eq(candidateDocuments.candidateId, candidate.id))).map((d) => d.id);
     if (docIds.length) await tx.delete(documentTexts).where(inArray(documentTexts.documentId, docIds));
 
@@ -130,8 +143,8 @@ export class AnonymizationService implements OnModuleInit {
       await tx.execute(sql`UPDATE scorecard_events SET reason = NULL WHERE application_id IN (${list}) AND reason IS NOT NULL`);
     }
 
-    if (docs.length) {
-      await this.outbox.enqueue(tx, input.tenantId, { type: 'storage.delete', payload: { keys: docs.map((d) => d.key) } });
+    if (docs.length || offerKeys.length) {
+      await this.outbox.enqueue(tx, input.tenantId, { type: 'storage.delete', payload: { keys: [...docs.map((d) => d.key), ...offerKeys] } });
     }
     await this.audit.record(tx, {
       tenantId: input.tenantId,

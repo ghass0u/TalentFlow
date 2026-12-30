@@ -5,6 +5,7 @@ import { ExportsService } from './exports.service';
 import { RemindersService } from './reminders.service';
 import { RetentionService } from './retention.service';
 import { CalendarSyncService } from '../integrations/calendar-sync.service';
+import { OffersService } from '../offers/offers.service';
 import { SlackService } from '../integrations/slack.service';
 
 const TICK_MS = 60_000;
@@ -29,6 +30,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly retention: RetentionService,
     private readonly calendar: CalendarSyncService,
     private readonly slack: SlackService,
+    private readonly offers: OffersService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -47,6 +49,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
         await this.exports.purgeExpired(now);
         await this.calendar.reconcile(now);
         await this.slack.runScheduled(now);
+        await this.offers.expire(now);
         if (now.getTime() - this.lastRetention >= RETENTION_EVERY_MS) {
           await this.retention.runAll(now);
           this.lastRetention = now.getTime();

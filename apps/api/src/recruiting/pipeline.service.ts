@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, count, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
+  OPEN_OFFER_STATUSES,
   REJECTION_REASONS,
+  TERMINAL_CATEGORIES,
   WITHDRAWAL_REASONS,
   type ApplicationCardDto,
   type ApplicationStatus,
@@ -22,6 +24,7 @@ import {
   candidateTags,
   candidates,
   jobStages,
+  offers,
   sources,
   tags,
   users,
@@ -111,10 +114,28 @@ export class PipelineService {
   async transition(auth: AuthContext, applicationId: string, input: StageTransitionInput): Promise<ApplicationCardDto> {
     try {
       return await this.db.withTenant(auth.tenantId, async (tx) => {
+        await this.transitionInTx(tx, auth, applicationId, input);
+        return this.card(tx, applicationId);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err, 'applications_active_uq')) {
+        throw new AppError(409, 'APPLICATION_EXISTS', 'Cette personne a déjà une candidature en cours sur cette offre.');
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Transition dans la transaction appelante (issue d'une offre, clôture du
+   * recrutement) : mêmes règles, historique et événement que le déplacement manuel.
+   */
+  async transitionInTx(tx: Tx, auth: AuthContext, applicationId: string, input: StageTransitionInput, opts: { skipVersionCheck?: boolean; fromOffer?: boolean } = {}): Promise<void> {
+    {
+      {
         const { application } = await this.access.getApplication(tx, auth, applicationId, { forUpdate: true });
 
-        if (application.currentStageId === input.toStageId) return this.card(tx, applicationId);
-        if (application.version !== input.expectedVersion) {
+        if (application.currentStageId === input.toStageId) return;
+        if (!opts.skipVersionCheck && application.version !== input.expectedVersion) {
           throw Errors.conflict({ version: application.version, stageId: application.currentStageId });
         }
 
@@ -134,6 +155,26 @@ export class PipelineService {
         }
         if (to.category === 'hired' && from.category !== 'offer') {
           throw notAllowed('Une candidature passe par l’étape « Offre » avant « Embauché·e ».');
+        }
+
+        // Proposition d'embauche en cours : son issue passe par l'offre (US-13.1), pas par le pipeline.
+        if (!opts.fromOffer && TERMINAL_CATEGORIES.includes(to.category)) {
+          const [open] = await tx
+            .select({ id: offers.id, status: offers.status })
+            .from(offers)
+            .where(and(eq(offers.applicationId, applicationId), inArray(offers.status, [...OPEN_OFFER_STATUSES])))
+            .limit(1);
+          if (open) {
+            throw new AppError(
+              409,
+              'OFFER_IN_PROGRESS',
+              to.category === 'hired'
+                ? 'Une proposition d’embauche est en cours : enregistrez son acceptation depuis l’onglet « Proposition ».'
+                : 'Une proposition d’embauche est en cours : retirez-la ou enregistrez la réponse avant de clore la candidature.',
+              undefined,
+              { offerId: open.id },
+            );
+          }
         }
 
         let reason: string | null = null;
@@ -173,13 +214,7 @@ export class PipelineService {
           type: 'event.application_stage_changed',
           payload: { applicationId, jobId: application.jobId, fromStageId: from.id, toStageId: to.id },
         });
-        return this.card(tx, applicationId);
-      });
-    } catch (err) {
-      if (isUniqueViolation(err, 'applications_active_uq')) {
-        throw new AppError(409, 'APPLICATION_EXISTS', 'Cette personne a déjà une candidature en cours sur cette offre.');
       }
-      throw err;
     }
   }
 

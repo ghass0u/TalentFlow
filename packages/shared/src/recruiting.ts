@@ -76,6 +76,8 @@ const jobFields = {
   salaryPeriod: z.enum(SALARY_PERIODS).nullable().optional(),
   hiringManagerId: optionalUuid,
   ownerId: optionalUuid,
+  /** Nombre de postes à pourvoir (Lot 5). */
+  openings: z.coerce.number().int('Nombre entier attendu').min(1, 'Au moins 1 poste').max(100, '100 postes maximum').optional(),
 };
 
 type SalaryShape = {

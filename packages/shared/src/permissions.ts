@@ -72,6 +72,14 @@ export const PERMISSIONS = {
   // Connecteurs (Lot 4) — chaque membre connecte son propre agenda ; Slack est réglé par l'Admin.
   'integrations.calendar.manage': ['admin', 'recruiter', 'hiring_manager', 'interviewer'],
   'integrations.slack.manage': ['admin'],
+
+  // Offres d'embauche (Lot 5) — rémunération : Admin, Recruteur et Hiring Manager de l'offre uniquement.
+  'offers.read': ['admin', 'recruiter', 'hiring_manager'],
+  'offers.manage': ['admin', 'recruiter'],
+  /** Validation : Hiring Manager de l'offre ou Admin, jamais l'auteur de la proposition. */
+  'offers.approve': ['admin', 'hiring_manager'],
+  /** Clôture avec décisions et réouverture contrôlée. */
+  'jobs.close': ['admin', 'recruiter'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

@@ -22,7 +22,6 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import {
   addTagSchema,
-  closeJobSchema,
   createApplicationSchema,
   createCandidateSchema,
   createJobSchema,
@@ -124,18 +123,6 @@ export class JobsController {
   @RequirePermission('jobs.publish')
   pause(@Auth() auth: AuthContext, @Param('jobId', uuid) jobId: string, @RequestId() rid: string | null) {
     return this.jobs.pause(auth, jobId, rid);
-  }
-
-  @Post(':jobId/close')
-  @HttpCode(200)
-  @RequirePermission('jobs.publish')
-  close(
-    @Auth() auth: AuthContext,
-    @Param('jobId', uuid) jobId: string,
-    @Body(new ZodPipe(closeJobSchema)) body: { reason: string },
-    @RequestId() rid: string | null,
-  ) {
-    return this.jobs.close(auth, jobId, body.reason, rid);
   }
 
   @Get(':jobId/pipeline')

@@ -12,3 +12,5 @@ export * from './copilot';
 export * from './copilot-types';
 export * from './integrations';
 export * from './integrations-types';
+export * from './offers';
+export * from './offers-types';

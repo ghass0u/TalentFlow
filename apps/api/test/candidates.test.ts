@@ -107,7 +107,7 @@ describe('US-03.1 — Déposer une candidature depuis le site carrière', () => 
 
   it('refuse le dépôt sur une offre fermée, même si le formulaire était resté ouvert', async () => {
     const job = await createPublishedJob(ws);
-    await ws.agent.post(`/v1/jobs/${job.id}/close`, { reason: 'Recrutement annulé' }).expect(200);
+    await ws.agent.post(`/v1/jobs/${job.id}/close`, { expectedVersion: job.version, reasonCode: 'cancelled', decisions: [], confirm: true }).expect(200);
     const res = await applyPublic(ws.slug, job.publicSlug, { email: 'late@example.test' }).expect(409);
     expect(res.body.error.code).toBe('JOB_NOT_ACCEPTING');
   });

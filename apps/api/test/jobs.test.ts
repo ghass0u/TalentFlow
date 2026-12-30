@@ -114,12 +114,16 @@ describe('US-02.2 — Publier une offre sur la page carrière', () => {
     expect(page.body.jobs.map((j: { slug: string }) => j.slug)).not.toContain(job.publicSlug);
 
     // Réouverture puis clôture (motif obligatoire).
-    await ws.agent.post(`/v1/jobs/${job.id}/publish`).expect(200);
+    const reopened = (await ws.agent.post(`/v1/jobs/${job.id}/publish`).expect(200)).body;
     await ws.agent.post(`/v1/jobs/${job.id}/close`, {}).expect(422);
-    const closed = await ws.agent.post(`/v1/jobs/${job.id}/close`, { reason: 'Poste pourvu en interne' }).expect(200);
-    expect(closed.body).toMatchObject({ status: 'closed', closeReason: 'Poste pourvu en interne' });
+    const closed = (
+      await ws.agent
+        .post(`/v1/jobs/${job.id}/close`, { expectedVersion: reopened.version, reasonCode: 'filled', comment: 'Poste pourvu en interne', decisions: [], confirm: true })
+        .expect(200)
+    ).body.job;
+    expect(closed).toMatchObject({ status: 'closed', closeReason: 'Poste pourvu — Poste pourvu en interne', closeReasonCode: 'filled' });
     await ws.agent.post(`/v1/jobs/${job.id}/publish`).expect(409);
-    await ws.agent.patch(`/v1/jobs/${job.id}`, { version: closed.body.version, title: 'Autre titre' }).expect(409);
+    await ws.agent.patch(`/v1/jobs/${job.id}`, { version: closed.version, title: 'Autre titre' }).expect(409);
 
     expect(await auditActions(ctx, ws.tenantId)).toEqual(
       expect.arrayContaining(['job.published', 'job.paused', 'job.reopened', 'job.closed']),

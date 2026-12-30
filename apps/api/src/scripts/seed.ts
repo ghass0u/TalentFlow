@@ -38,6 +38,8 @@ import type { DbService } from '../db/db.service';
 import type { AppConfig } from '../config/config';
 import { SimulatedWorld } from '../integrations/providers';
 import { TokenCipher } from '../integrations/token-cipher';
+import { FileStorage } from '../files/storage.service';
+import { buildOfferPdf } from '../offers/offers.service';
 import { DEFAULT_PRIVACY_NOTICE_VERSION, DEFAULT_SOURCES, DEFAULT_STAGES } from '../recruiting/defaults';
 
 const {
@@ -85,6 +87,9 @@ const {
   integrationConnections,
   calendarSyncs,
   slackDeliveries,
+  offers,
+  offerVersions,
+  offerEvents,
 } = schema;
 
 export const DEMO_PASSWORD = 'demo-talentflow';
@@ -267,6 +272,7 @@ const CANDIDATES: CandidateSeed[] = [
     { stage: 'screening' },
     { stage: 'interview_hr' },
     { stage: 'interview_manager' },
+    { stage: 'offer' },
   ], { tags: ['Senior', 'Cooptation'] }),
 
   // Chargé·e de communication (suspendue)
@@ -429,6 +435,7 @@ async function main() {
 
     const passwordHash = await hashPassword(DEMO_PASSWORD);
     // Fournisseurs simulés (Lot 4) : même clé de chiffrement que l'API.
+    const files = new FileStorage({ STORAGE_DIR: storageRoot } as unknown as AppConfig);
     const world = new SimulatedWorld({ system: db } as unknown as DbService);
     const cipher = new TokenCipher({ INTEGRATIONS_KEY: process.env.INTEGRATIONS_KEY, INTEGRATIONS_KEY_PREVIOUS: process.env.INTEGRATIONS_KEY_PREVIOUS, NODE_ENV: 'test' } as unknown as AppConfig);
 
@@ -508,7 +515,9 @@ async function main() {
           openedAt: published ? opened : null,
           publishedAt: published ? opened : null,
           closedAt: j.status === 'closed' ? daysAgo(60) : null,
-          closeReason: j.status === 'closed' ? 'Stagiaire recruté' : null,
+          closeReason: j.status === 'closed' ? 'Poste pourvu — Stagiaire recruté' : null,
+          closeReasonCode: j.status === 'closed' ? 'filled' : null,
+          openings: j.key === 'fullstack' ? 2 : 1,
           createdBy: recruiter,
           createdAt: opened,
           updatedAt: opened,
@@ -1388,6 +1397,121 @@ async function main() {
         });
       }
       await audit('integration.test_sent', 'integration_connection', slackConn, admin, daysAgo(25), { provider: 'slack' });
+
+      // ——— Lot 5 : propositions d'embauche ———
+      const day = (offset: number) => utcToZonedParts(new Date(Date.now() + offset * DAY).toISOString(), TZ).date;
+      const [org] = await tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
+      type Terms = Parameters<typeof buildOfferPdf>[1];
+      const proposal = async (o: {
+        candidate: string;
+        versions: { terms: Terms; days: number; by: string; changes?: string[] }[];
+        events: { type: string; days: number; by: string | null; version: number; comment?: string }[];
+        status: 'draft' | 'pending_approval' | 'approved' | 'sent' | 'accepted' | 'declined' | 'withdrawn' | 'expired';
+        approvedBy?: string;
+      }) => {
+        const a = apps[o.candidate]!;
+        const [cand] = await tx.select({ first: candidates.firstName, last: candidates.lastName }).from(candidates).where(eq(candidates.id, a.candidateId));
+        const [jobRow] = await tx.select({ title: jobs.title, location: jobs.location }).from(jobs).where(eq(jobs.id, jobInfo[a.job]!.id));
+        const id = newId();
+        const first = o.versions[0]!;
+        const at = (e: string) => {
+          const ev = o.events.find((x) => x.type === e);
+          return ev ? daysAgo(ev.days) : null;
+        };
+        await tx.insert(offers).values({
+          id,
+          tenantId,
+          applicationId: a.applicationId,
+          jobId: jobInfo[a.job]!.id,
+          candidateId: a.candidateId,
+          status: o.status,
+          currentVersion: o.versions.length,
+          version: o.events.length,
+          approvedBy: o.approvedBy ?? null,
+          approvedAt: o.approvedBy ? at('approved') : null,
+          sentAt: at('sent'),
+          sentChannel: at('sent') ? (a.job === 'data' ? 'hand' : 'email') : null,
+          sentVersion: at('sent') ? o.versions.length : null,
+          decidedAt: at('accepted') ?? at('declined'),
+          createdBy: first.by,
+          createdAt: daysAgo(first.days),
+          updatedAt: daysAgo(Math.min(...o.events.map((e) => e.days))),
+        });
+        for (const [i, v] of o.versions.entries()) {
+          const pdf = buildOfferPdf({ org: org!.name, first: cand!.first, last: cand!.last, jobTitle: jobRow!.title, jobLocation: jobRow!.location }, v.terms, i + 1, daysAgo(v.days));
+          const { key, checksum } = await files.put(tenantId, pdf);
+          await tx.insert(offerVersions).values({
+            id: newId(),
+            tenantId,
+            offerId: id,
+            number: i + 1,
+            terms: v.terms as unknown as Record<string, unknown>,
+            changes: v.changes ?? [],
+            documentKey: key,
+            documentChecksum: checksum,
+            createdBy: v.by,
+            createdAt: daysAgo(v.days),
+          });
+        }
+        for (const [i, e] of o.events.entries()) {
+          await tx.insert(offerEvents).values({ id: newId(), tenantId, offerId: id, type: e.type, version: e.version, actorId: e.by, comment: e.comment ?? null, createdAt: new Date(daysAgo(e.days).getTime() + i * 60_000) });
+          const action = e.type === 'revised' ? 'offer.updated' : e.type === 'created' ? 'offer.created' : `offer.${e.type}`;
+          await audit(action, 'offer', id, e.by, daysAgo(e.days), { version: e.version, applicationId: a.applicationId });
+        }
+        return id;
+      };
+
+      // Adam (stage Data, clôturé) : proposition acceptée, remise en main propre.
+      await proposal({
+        candidate: 'Adam Leroy',
+        status: 'accepted',
+        approvedBy: admin,
+        versions: [{ by: recruiter, days: 70, terms: { salaryAmount: 1300, currency: 'EUR', salaryPeriod: 'monthly', variableAmount: null, contractType: 'internship', startDate: day(-62), validUntil: day(-66), location: null, benefits: 'Tickets restaurant\nTélétravail 1 jour par semaine', note: null } }],
+        events: [
+          { type: 'created', days: 70, by: recruiter, version: 1 },
+          { type: 'submitted', days: 70, by: recruiter, version: 1 },
+          { type: 'approved', days: 69, by: admin, version: 1 },
+          { type: 'sent', days: 68, by: recruiter, version: 1 },
+          { type: 'accepted', days: 66, by: recruiter, version: 1, comment: 'Réponse par téléphone, confirmée par email.' },
+        ],
+      });
+
+      // Émilie (Full-stack) : v1 revue à la demande de Julie, v2 validée puis envoyée : réponse à enregistrer.
+      const emilieTerms = { salaryAmount: 54000, currency: 'EUR', salaryPeriod: 'yearly' as const, variableAmount: 4000, contractType: 'cdi' as const, startDate: day(40), validUntil: day(5), location: 'Lyon (hybride, 2 jours sur site)', benefits: 'Tickets restaurant\nMutuelle prise en charge à 60 %\nBudget formation 1 500 € par an', note: 'Haut de fourchette validé avec la direction.' };
+      const emilieOffer = await proposal({
+        candidate: 'Émilie Chevalier',
+        status: 'sent',
+        approvedBy: hm,
+        versions: [
+          { by: recruiter, days: 6, terms: emilieTerms },
+          { by: recruiter, days: 4, terms: { ...emilieTerms, salaryAmount: 56000 }, changes: ['Rémunération'] },
+        ],
+        events: [
+          { type: 'created', days: 6, by: recruiter, version: 1 },
+          { type: 'submitted', days: 6, by: recruiter, version: 1 },
+          { type: 'changes_requested', days: 5, by: hm, version: 1, comment: 'Aligner le fixe sur la grille senior : 56 k€.' },
+          { type: 'revised', days: 4, by: recruiter, version: 2 },
+          { type: 'submitted', days: 4, by: recruiter, version: 2 },
+          { type: 'approved', days: 3, by: hm, version: 2 },
+          { type: 'sent', days: 2, by: recruiter, version: 2 },
+        ],
+      });
+      await notify(recruiter, 'offer.approved', 'Proposition validée : Développeur·se Full-stack', `/app/applications/${apps['Émilie Chevalier']!.applicationId}?tab=offer`, 3, { body: 'Vous pouvez l’envoyer au candidat.', read: true, dedupeKey: `offer-decision:${emilieOffer}:seed` });
+
+      // Élodie (Product Designer, sans Hiring Manager) : proposition à valider par Sophie (Admin).
+      const elodieOffer = await proposal({
+        candidate: 'Élodie Garnier',
+        status: 'pending_approval',
+        versions: [{ by: recruiter, days: 1, terms: { salaryAmount: 48000, currency: 'EUR', salaryPeriod: 'yearly', variableAmount: null, contractType: 'cdi', startDate: day(60), validUntil: day(10), location: null, benefits: 'Tickets restaurant\nMutuelle prise en charge à 60 %', note: 'Dans la fourchette annoncée (42-50 k€).' } }],
+        events: [
+          { type: 'created', days: 1, by: recruiter, version: 1 },
+          { type: 'submitted', days: 1, by: recruiter, version: 1 },
+        ],
+      });
+      await notify(admin, 'offer.approval_requested', 'Proposition d’embauche à valider : Product Designer', `/app/applications/${apps['Élodie Garnier']!.applicationId}?tab=offer`, 1, {
+        body: 'Les conditions sont consultables depuis la candidature.',
+        dedupeKey: `offer-approval:${elodieOffer}:1:${admin}`,
+      });
     });
 
     console.log('Espace de démo créé : Lumen Studio (slug « demo »)\n');

@@ -238,6 +238,10 @@ export const jobs = pgTable(
     publishedAt: ts('published_at'),
     closedAt: ts('closed_at'),
     closeReason: text('close_reason'),
+    /** Motif de clôture standardisé (Lot 5) : filled, cancelled, postponed, other. */
+    closeReasonCode: text('close_reason_code'),
+    /** Nombre de postes à pourvoir (embauches multiples). */
+    openings: integer('openings').notNull().default(1),
     /** Masque le feedback des autres évaluateurs tant que l'on n'a pas soumis le sien (PRD §3.3 F). */
     hideFeedbackUntilSubmitted: boolean('hide_feedback_until_submitted').notNull().default(true),
     version: integer('version').notNull().default(0),
@@ -1126,4 +1130,77 @@ export const simulatedProviderRecords = pgTable(
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('simulated_provider_records_uq').on(t.provider, t.kind, t.key), index('simulated_provider_records_account_idx').on(t.provider, t.account, t.kind)],
+);
+
+// ─── Lot 5 : offres d'embauche ────────────────────────────────────────────────
+
+/**
+ * Proposition d'offre d'embauche (US-13.1). Données sensibles : la rémunération
+ * vit dans les versions, lisibles seulement par Admin, Recruteur et Hiring
+ * Manager de l'offre. Une seule offre en cours par candidature.
+ */
+export const offers = pgTable(
+  'offers',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    applicationId: uuid('application_id').notNull().references(() => applications.id),
+    jobId: uuid('job_id').notNull().references(() => jobs.id),
+    candidateId: uuid('candidate_id').notNull().references(() => candidates.id),
+    status: text('status', { enum: ['draft', 'pending_approval', 'approved', 'sent', 'accepted', 'declined', 'withdrawn', 'expired'] }).notNull().default('draft'),
+    /** Numéro de la version courante des conditions. */
+    currentVersion: integer('current_version').notNull().default(1),
+    /** Verrou optimiste. */
+    version: integer('version').notNull().default(0),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvedAt: ts('approved_at'),
+    sentAt: ts('sent_at'),
+    sentChannel: text('sent_channel'),
+    sentVersion: integer('sent_version'),
+    decidedAt: ts('decided_at'),
+    declineReason: text('decline_reason'),
+    withdrawReason: text('withdraw_reason'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('offers_open_uq').on(t.applicationId).where(sql`status IN ('draft', 'pending_approval', 'approved', 'sent')`),
+    index('offers_tenant_status_idx').on(t.tenantId, t.status),
+    index('offers_job_idx').on(t.jobId),
+  ],
+);
+
+/** Versions des conditions (append-only) : toute modification crée une version et son document. */
+export const offerVersions = pgTable(
+  'offer_versions',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    offerId: uuid('offer_id').notNull().references(() => offers.id),
+    number: integer('number').notNull(),
+    terms: jsonb('terms').$type<Record<string, unknown>>().notNull(),
+    changes: jsonb('changes').$type<string[]>().notNull().default([]),
+    documentKey: text('document_key'),
+    documentChecksum: text('document_checksum'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('offer_versions_number_uq').on(t.offerId, t.number)],
+);
+
+/** Historique de l'offre (append-only) : soumission, validation, envoi, issue. */
+export const offerEvents = pgTable(
+  'offer_events',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    offerId: uuid('offer_id').notNull().references(() => offers.id),
+    type: text('type').notNull(),
+    version: integer('version').notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
+    comment: text('comment'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('offer_events_offer_idx').on(t.offerId, t.createdAt)],
 );

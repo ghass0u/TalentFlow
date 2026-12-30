@@ -85,6 +85,20 @@
       "when": 1798624384213,
       "tag": "0011_integrations_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798626187941,
+      "tag": "0012_offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798626192488,
+      "tag": "0013_offers_rls",
+      "breakpoints": true
     }
   ]
 }

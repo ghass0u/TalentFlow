@@ -89,6 +89,14 @@ Google Agenda, Microsoft 365 et Slack sont des **fournisseurs simulés** : le pa
 - Offre « Développeur·se Full-stack » → onglet **Diffusion** : liens suivis par canal (Léa et Hugo sont arrivés par le lien LinkedIn) et flux XML public des offres publiées (`/api/v1/public/careers/demo/jobs.xml`).
 - Statuts de remise des emails : l'email à Nicolas est « Remis », celui à Antoine est « Non distribué » (timeline des candidatures).
 
+### Propositions d'embauche et clôture (Lot 5)
+
+- **Émilie Chevalier** (Full-stack) : proposition v2 « Envoyée ». La v1 a été revue à la demande de Julie (« Aligner le fixe sur la grille senior »). Avec Karim, onglet **Proposition** → « Enregistrer la réponse » : si elle est acceptée, la candidature passe à « Embauché·e ».
+- **Élodie Garnier** (Product Designer, sans Hiring Manager) : proposition « En validation ». Connectez-vous avec Sophie (Admin) pour la valider ou demander des modifications. Karim, qui en est l'auteur, ne peut pas la valider.
+- **Adam Leroy** (Stage Data Analyst, clôturé) : proposition acceptée. L'offre a été clôturée avec le motif « Poste pourvu ». Le bouton « Rouvrir le recrutement » demande un motif.
+- « Clôturer » sur une offre ouvre l'assistant : une action par candidature encore en cours (refuser avec motif et email, ou garder en attente), puis un récapitulatif à confirmer. Une proposition en cours bloque la clôture (c'est le cas sur Product Designer).
+- L'offre Full-stack a 2 postes à pourvoir (champ « Postes à pourvoir » du formulaire d'offre).
+
 `pnpm db:fresh` efface la base de développement et recrée l'espace de démo.
 
 Les emails (invitations calendrier `.ics` comprises) arrivent dans Mailpit : http://localhost:8025.
@@ -128,4 +136,6 @@ Le pack de marque est dans `docs/brand/` (guide et SVG d'origine). Les fichiers 
 - [x] **Lot 4 : connecteurs** : EP-12 et US-07.2 (connexion d'agenda OAuth avec droits minimaux documentés et jetons chiffrés, synchronisation par participant sans doublon avec reprise et état « À resynchroniser », révocation à la déconnexion, disponibilités sans détail lors de la planification ; notifications Slack sans donnée candidat, avec canal, événements, test et journal ; suivi signé des remises d'emails ; diffusion des offres par liens suivis par canal et flux XML)
   - Écarts assumés : fournisseurs simulés uniquement (pas d'adaptateur réel, aucun identifiant demandé). Les événements d'agenda portent le type d'entretien et l'offre, jamais le nom du candidat. À la déconnexion, les événements déjà créés restent dans l'agenda : seules les synchronisations futures s'arrêtent, et les invitations `.ics` reprennent. Pas de publication LinkedIn automatique (programme partenaires fermé) : lien suivi et flux à la place. Le webhook de remise (`POST /v1/webhooks/email`, signature HMAC `x-talentflow-signature`) n'est pas branché sur Mailpit en développement.
   - Reportés : adaptateurs réels Google, Microsoft et Slack, sélection d'agendas partagés, créneaux proposés automatiquement
-- [ ] Lot 5 : offre d'embauche (EP-13 ; l'IA d'assistance EP-14 est couverte par le Copilot)
+- [x] **Lot 5 : offre d'embauche et clôture** : EP-13 (US-13.1 proposition versionnée avec document PDF, validation par le Hiring Manager de l'offre ou un Admin autre que l'auteur, envoi enregistré, acceptation ou refus qui mettent à jour la candidature, retrait et expiration ; US-13.2 clôture avec une décision explicite par candidature, récapitulatif confirmé, emails de refus facultatifs, réouverture motivée, plusieurs postes par offre). L'IA d'assistance EP-14 est couverte par le Copilot.
+  - Écarts assumés : TalentFlow n'envoie pas le document au candidat. On le télécharge, on l'envoie par son canal habituel, puis on enregistre l'envoi. Pas de signature électronique ni de modèle de lettre personnalisable. Un seul niveau de validation. Une proposition en cours bloque la clôture et les passages manuels à « Embauché·e », « Refusée » ou « Retirée ». Le délai d'embauche des analytics reste mesuré jusqu'au passage à « Embauché·e ».
+  - Reportés : signature électronique, approbations à plusieurs niveaux, intégration SIRH ou paie

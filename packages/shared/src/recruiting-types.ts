@@ -53,6 +53,10 @@ export interface JobDto extends JobSummaryDto {
   publicUrl: string | null;
   closedAt: string | null;
   closeReason: string | null;
+  /** Motif standardisé de clôture (Lot 5). */
+  closeReasonCode: string | null;
+  openings: number;
+  hired: number;
   createdAt: string;
   version: number;
   stages: StageDto[];

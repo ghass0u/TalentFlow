@@ -84,6 +84,9 @@ import { CalendarSyncService } from './integrations/calendar-sync.service';
 import { ConnectionsService } from './integrations/connections.service';
 import { CalendarController, IntegrationsController, SimulatedProviderController, WebhooksController } from './integrations/controllers';
 import { DistributionService } from './integrations/distribution.service';
+import { ApplicationOffersController, JobClosureController, OffersController } from './offers/controllers';
+import { ClosureService } from './offers/closure.service';
+import { OffersService } from './offers/offers.service';
 import { ProviderRegistry, SimulatedWorld } from './integrations/providers';
 import { SlackService } from './integrations/slack.service';
 import { TokenCipher } from './integrations/token-cipher';
@@ -144,6 +147,9 @@ class CoreModule {}
     InterviewGuidesController,
     RejectionDraftsController,
     IntegrationsController,
+    ApplicationOffersController,
+    OffersController,
+    JobClosureController,
     SimulatedProviderController,
     CalendarController,
     WebhooksController,
@@ -192,6 +198,8 @@ class CoreModule {}
     SlackService,
     WebhooksService,
     DistributionService,
+    OffersService,
+    ClosureService,
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     // Ordre d'exécution : CSRF → session → permission.
     { provide: APP_GUARD, useClass: CsrfGuard },

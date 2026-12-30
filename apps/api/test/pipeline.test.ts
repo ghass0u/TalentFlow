@@ -168,7 +168,7 @@ describe('Isolation inter-tenant — Lot 1', () => {
     await other.agent.get(`/v1/jobs/${job.id}`).expect(404);
     await other.agent.get(`/v1/jobs/${job.id}/pipeline`).expect(404);
     await other.agent.patch(`/v1/jobs/${job.id}`, { version: 1, title: 'Autre titre' }).expect(404);
-    await other.agent.post(`/v1/jobs/${job.id}/close`, { reason: 'x' }).expect(404);
+    await other.agent.post(`/v1/jobs/${job.id}/close`, { expectedVersion: 0, reasonCode: 'other', decisions: [], confirm: true }).expect(404);
     await other.agent.get(`/v1/candidates/${candidateId}`).expect(404);
     await other.agent.patch(`/v1/candidates/${candidateId}`, { version: 0, firstName: 'X' }).expect(404);
     await other.agent.post(`/v1/candidates/${candidateId}/tags`, { label: 'x' }).expect(404);

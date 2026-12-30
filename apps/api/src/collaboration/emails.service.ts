@@ -244,6 +244,49 @@ export class EmailsService {
     return { communicationId: id };
   }
 
+  /**
+   * Email à partir d'un modèle, dans la transaction appelante, pour une action
+   * groupée confirmée par une personne (clôture du recrutement, US-13.2).
+   * Mêmes garde-fous que l'envoi manuel, sans la limite de débit individuelle.
+   */
+  async queueFromTemplate(
+    tx: Tx,
+    auth: AuthContext,
+    applicationId: string,
+    templateId: string,
+    auditMetadata: Record<string, unknown>,
+  ): Promise<{ communicationId: string } | { blocked: string }> {
+    const { application } = await this.access.getApplication(tx, auth, applicationId);
+    const [cand] = await tx.select({ restrictedAt: candidates.restrictedAt }).from(candidates).where(eq(candidates.id, application.candidateId));
+    if (cand?.restrictedAt) return { blocked: 'Traitement limité à la demande du candidat.' };
+    const [template] = await tx.select().from(emailTemplates).where(and(eq(emailTemplates.id, templateId), eq(emailTemplates.active, true)));
+    if (!template) return { blocked: 'Modèle introuvable ou désactivé.' };
+    const preview = await this.resolve(tx, auth, applicationId, { templateId, subject: template.subject, body: template.body });
+    if (!preview.canSend) return { blocked: preview.blockers[0] ?? 'Envoi impossible.' };
+    const id = newId();
+    await tx.insert(communications).values({
+      id,
+      tenantId: auth.tenantId,
+      applicationId,
+      candidateId: application.candidateId,
+      templateId,
+      recipient: preview.to!,
+      subject: preview.subject,
+      body: preview.body,
+      createdBy: auth.userId,
+    });
+    await this.outbox.enqueue(tx, auth.tenantId, { type: 'email.candidate_message', payload: { communicationId: id } });
+    await this.audit.record(tx, {
+      tenantId: auth.tenantId,
+      actorId: auth.userId,
+      action: 'email.queued',
+      resourceType: 'communication',
+      resourceId: id,
+      metadata: { applicationId, templateId, ...auditMetadata },
+    });
+    return { communicationId: id };
+  }
+
   async resolve(tx: Tx, auth: AuthContext, applicationId: string, input: ComposeEmailInput): Promise<EmailPreviewDto> {
     const { application, job } = await this.access.getApplication(tx, auth, applicationId);
     const [sender] = await tx.select({ name: users.name }).from(users).where(eq(users.id, auth.userId));

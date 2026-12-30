@@ -72,6 +72,16 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 - Minimisation : un événement d'agenda contient le type d'entretien, l'offre et un lien, jamais le nom du candidat. Un message Slack contient seulement l'offre et un lien authentifié, vérifié par `assertMinimal()`. Les plages occupées sont exposées sans titre.
 - Webhooks entrants : `@Public()` et `@SkipCsrf()`, signature HMAC sur le corps brut (`rawBody`), tolérance de 5 minutes, déduplication dans `webhook_receipts`, et statut qui ne revient jamais en arrière.
 
+## Offres d'embauche et clôture (Lot 5)
+
+- Module `apps/api/src/offers/`. Une proposition (`offers`) est créée uniquement sur une candidature active à l'étape « Offre », avec une seule proposition en cours par candidature (index `offers_open_uq`). Statuts : draft → pending_approval → approved → sent → accepted | declined, plus withdrawn et expired.
+- Rémunération : `offers.read` réservé à l'Admin, au Recruteur et au Hiring Manager **responsable** de l'offre (pas aux membres de l'équipe), sinon 404. Jamais de montant dans l'audit ni dans les notifications.
+- Les conditions vivent dans `offer_versions` (append-only, trigger `forbid_mutation_except_erasure`). Toute modification crée une version et son PDF (`buildOfferPdf`, sans la note interne). Après validation ou envoi, la proposition repasse en brouillon.
+- Validation : Hiring Manager de l'offre ou Admin, jamais l'auteur de la proposition ni celui de la version courante (`NOT_APPROVER`).
+- L'issue passe par `PipelineService.transitionInTx(..., { fromOffer: true })` dans la même transaction : acceptée → « Embauché·e », refusée → « Retirée » (`DECLINE_TO_WITHDRAWAL`). Hors de ce chemin, une proposition en cours bloque les passages vers une étape terminale (`OFFER_IN_PROGRESS`). L'expiration est une tâche du scheduler (`OffersService.expire`) qui ne touche pas la candidature.
+- Clôture : `POST /v1/jobs/:id/close` exige une décision par candidature active (`DECISIONS_REQUIRED`), `confirm: true` et aucune proposition en cours (`OFFERS_IN_PROGRESS`). Les emails passent par `EmailsService.queueFromTemplate`. La réouverture (`/reopen`, motif obligatoire) remet l'offre en « Suspendue ».
+- Anonymisation : propositions, versions, historique et PDF sont supprimés.
+
 ## UI
 
 - Les tokens sont dans `apps/web/src/app/globals.css` (`@theme`). Pas de couleur hors tokens.
