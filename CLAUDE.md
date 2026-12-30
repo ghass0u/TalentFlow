@@ -26,7 +26,7 @@ Projet local (pas de déploiement prévu). PRD complet : `docs/PRD_ATS_B2B_v1.tx
 - `apps/api/src/scripts/seed.ts` (`pnpm db:seed`, `pnpm db:fresh`) : espace « demo » avec un compte par rôle et le mot de passe `demo-talentflow`. Les identifiants sont repris dans `apps/web/src/lib/demo-accounts.ts` : garder les deux synchronisés.
 - Toute nouvelle fonctionnalité visible doit avoir des données dans le seed pour pouvoir être testée sans saisie.
 - Les identifiants des comptes sont dans `apps/web/src/lib/demo-accounts.ts` (utilisés par `dev-login.tsx` et la page `/app/tests`).
-- La page « Tests et fonctionnalités » (`/app/tests`) lit `apps/web/src/lib/test-guide.ts` : chaque nouvelle fonctionnalité visible y ajoute une entrée (compte, étapes, résultat attendu) qui s'appuie sur les données du seed, et chaque nouvelle page s'ajoute à `GUIDE_PAGES`.
+- La page « Tests et fonctionnalités » (`/app/tests`, réservée à l'Admin via `demo_guide.read`) lit `apps/web/src/lib/test-guide.ts` : chaque nouvelle fonctionnalité visible y ajoute une entrée (compte, étapes, résultat attendu) qui s'appuie sur les données du seed, et chaque nouvelle page s'ajoute à `GUIDE_PAGES`.
 
 ## Recrutement (Lot 1)
 

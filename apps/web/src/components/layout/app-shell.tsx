@@ -29,7 +29,7 @@ const NAV: NavItem[] = [
   { href: '/app/interviews', label: 'Entretiens', permission: 'interviews.read' },
   { href: '/app/analytics', label: 'Analytics', permission: 'analytics.read' },
   { href: '/app/notifications', label: 'Notifications' },
-  { href: '/app/tests', label: 'Tests et fonctionnalités' },
+  { href: '/app/tests', label: 'Tests et fonctionnalités', permission: 'demo_guide.read' },
 ];
 
 const SETTINGS_NAV: NavItem[] = [

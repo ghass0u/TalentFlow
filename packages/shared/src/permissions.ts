@@ -21,6 +21,8 @@ export const PERMISSIONS = {
   'members.update_role': ['admin'],
   'members.disable': ['admin'],
   'audit.read': ['admin'],
+  // Page « Tests et fonctionnalités » (guide de l'espace de démo) : affichage seulement, aucune donnée.
+  'demo_guide.read': ['admin'],
 
   // Offres — Hiring Manager limité aux offres assignées (scope ASSIGNED_JOBS).
   'jobs.read': ['admin', 'recruiter', 'hiring_manager'],

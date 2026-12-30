@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/feedback';
 import { api, ApiError } from '@/lib/api';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '@/lib/demo-accounts';
-import { useMe } from '@/lib/session';
+import { hasPermission, useMe } from '@/lib/session';
 import { GUIDE_PAGES, GUIDE_SECTIONS, type GuideAccount, type GuideFeature } from '@/lib/test-guide';
 
 const ACCOUNT_LABELS: Record<GuideAccount, string> = {
@@ -25,6 +25,20 @@ const isDev = process.env.NODE_ENV === 'development';
 
 /** Guide de test : chaque page et fonctionnalité de l'espace de démo, avec la marche à suivre. */
 export default function TestsPage() {
+  const me = useMe();
+  if (!me.data) return null;
+  if (!hasPermission(me.data, 'demo_guide.read')) {
+    return (
+      <>
+        <PageHeader title="Tests et fonctionnalités" />
+        <Alert tone="info">Cette page est réservée aux administrateurs de l’espace.</Alert>
+      </>
+    );
+  }
+  return <TestsGuide />;
+}
+
+function TestsGuide() {
   const me = useMe();
   const [account, setAccount] = useState<GuideAccount | 'all'>('all');
   const [query, setQuery] = useState('');
@@ -265,8 +279,9 @@ function AccountsCard({ currentEmail }: { currentEmail?: string }) {
     try {
       await api('POST', '/v1/auth/logout');
       await api('POST', '/v1/auth/login', { email, password: DEMO_PASSWORD });
-      // Réinitialise tout le cache et recharge les requêtes affichées (menu, compte courant).
-      await queryClient.resetQueries();
+      // La page est réservée à l'Admin : on repart de la vue d'ensemble avec le nouveau compte.
+      queryClient.clear();
+      router.replace('/app');
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 401
@@ -282,6 +297,7 @@ function AccountsCard({ currentEmail }: { currentEmail?: string }) {
   return (
     <Card>
       <h2 className="text-sm font-semibold text-neutral-950">Comptes de démo</h2>
+      <p className="mt-1 text-xs text-neutral-700">Les autres comptes n’ont pas accès à cette page : revenez avec Sophie depuis la page de connexion.</p>
       <p className="mt-1 text-xs text-neutral-700">
         Mot de passe commun : <code className="rounded bg-neutral-100 px-1">{DEMO_PASSWORD}</code>
       </p>

@@ -61,7 +61,7 @@ pnpm dev
 | Hiring Manager | `manager@demo.test` | Seulement « Développeur·se Full-stack », sans les coordonnées des candidats. A déjà évalué Émilie et Julien |
 | Interviewer | `interviewer@demo.test` | Uniquement ses entretiens : Nicolas demain (brouillon commencé), Julien à évaluer en retard, Émilie déjà évaluée |
 
-Le mot de passe est **`demo-talentflow`** pour tous les comptes. Une fois connecté, la page **Tests et fonctionnalités** (menu, ou http://localhost:3000/app/tests) liste chaque page et chaque fonctionnalité avec le compte à utiliser, les étapes et le résultat attendu. On peut y changer de compte de démo en un clic. En développement, la page `/login` affiche un bouton de connexion rapide par compte. La page carrière publique est sur http://localhost:3000/careers/demo.
+Le mot de passe est **`demo-talentflow`** pour tous les comptes. Connecté en Admin (Sophie), la page **Tests et fonctionnalités** (menu, ou http://localhost:3000/app/tests) liste chaque page et chaque fonctionnalité avec le compte à utiliser, les étapes et le résultat attendu. On peut y changer de compte de démo en un clic. Les autres rôles n'y ont pas accès. En développement, la page `/login` affiche un bouton de connexion rapide par compte. La page carrière publique est sur http://localhost:3000/careers/demo.
 
 ### Copilot IA
 

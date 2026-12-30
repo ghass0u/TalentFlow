@@ -56,7 +56,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
         hrefLabel: 'Connexion',
         account: 'public',
         steps: ['Ouvrez /login.', 'Cliquez sur l’un des quatre comptes de démo (en bas du formulaire).'],
-        expected: 'Vous arrivez sur la vue d’ensemble avec le rôle choisi. Le menu s’adapte au rôle. Vous pouvez aussi changer de compte depuis cette page de tests.',
+        expected: 'Vous arrivez sur la vue d’ensemble avec le rôle choisi. Le menu s’adapte au rôle. En Admin, vous pouvez aussi changer de compte depuis cette page.',
       },
       {
         id: 'members',
@@ -486,7 +486,7 @@ export const GUIDE_PAGES: { path: string; title: string; who: string; descriptio
   { path: '/app/interviews', title: 'Entretiens', who: 'Tous (Interviewer : les siens)', description: 'Liste, fiche entretien, évaluation, guide, agendas.' },
   { path: '/app/analytics', title: 'Analytics', who: 'Admin, Recruteur, HM', description: 'Funnel, délais, sources, export CSV.' },
   { path: '/app/notifications', title: 'Notifications', who: 'Tous', description: 'Rappels, validations, alertes d’intégration.' },
-  { path: '/app/tests', title: 'Tests et fonctionnalités', who: 'Tous', description: 'Cette page : ce qu’il faut tester et comment.' },
+  { path: '/app/tests', title: 'Tests et fonctionnalités', who: 'Admin', description: 'Cette page : ce qu’il faut tester et comment.' },
   { path: '/app/settings/organization', title: 'Organisation', who: 'Admin (Recruteur en lecture)', description: 'Nom, fuseau, langue.' },
   { path: '/app/settings/members', title: 'Membres', who: 'Admin, Recruteur (lecture)', description: 'Invitations, rôles, désactivation.' },
   { path: '/app/settings/email-templates', title: 'Modèles d’email', who: 'Admin, Recruteur', description: 'Modèles et variables.' },
