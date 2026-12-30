@@ -2,15 +2,27 @@
 
 **Un ATS pour les PME, avec une IA de recrutement qui n'a pas le droit de noter les candidats.**
 
-Projet personnel, conçu et développé avec Claude Code. C'est un prototype : l'IA, les agendas et Slack sont simulés, et toutes les données sont fictives.
+> **Un projet fictif, mené de bout en bout par un Product Manager.**
+> Je voulais savoir si je pouvais passer seul d'une intuition à un produit qui tourne, en faisant le travail d'une équipe : cadrer, arbitrer, construire, tester, livrer. TalentFlow est ma réponse, conçue et développée avec Claude Code en 4 jours : 2 jours de réflexion, 2 jours de code.
 
 ![La page de connexion de TalentFlow, avec les comptes de démo en un clic](case-study/captures/annexe/a01-connexion.png)
+
+## Ce que ce projet montre
+
+| Compétence | Ce que j'ai fait |
+|---|---|
+| **Cadrer** | Un PRD complet, quatre personas avec leurs droits d'accès, et des user stories avec critères d'acceptation, rédigées avec l'IA et découpées en lots livrables. |
+| **Arbitrer** | Ce que l'IA a le droit de faire, et surtout ce qu'elle n'a pas le droit de faire : pas de score, pas de classement, pas de décision. |
+| **Construire** | 35 fonctionnalités utilisables, une API, une base multi-tenant sécurisée et plus de 200 tests automatisés. |
+| **Livrer** | Une démo prête en une commande, un guide de test pour chaque fonctionnalité et une étude de cas. |
+
+C'est un prototype, et je le dis clairement : l'IA, les agendas et Slack sont simulés, les données sont fictives, et les besoins sont des hypothèses issues d'une recherche documentaire. La suite : le mettre en ligne, brancher un vrai modèle et confronter ces hypothèses à des recruteurs.
 
 ## Les documents
 
 | Document | Contenu |
 |---|---|
-| [Présentation du projet (PDF)](case-study/TalentFlow-etude-de-cas.pdf) | Le cadrage, les rôles, le Copilot et ses limites, ma méthode avec Claude Code, et une annexe avec tous les écrans |
+| [Étude de cas (PDF)](case-study/TalentFlow-etude-de-cas.pdf) | Le cadrage, les rôles, le Copilot et ses limites, ma méthode avec Claude Code, et une annexe avec tous les écrans |
 | [Guide de test (PDF)](docs/presentation/TalentFlow-tests-et-fonctionnalites.pdf) | Les 35 fonctionnalités, avec le compte à utiliser, les étapes et le résultat attendu |
 
 ## Le produit
@@ -49,8 +61,6 @@ Dans une PME, un recrutement se perd vite entre les mails, un tableur, l'agenda 
 | Google Agenda, Microsoft 365, Slack | Fournisseurs simulés, avec un parcours de connexion complet et des pannes à rejouer (canal Slack supprimé, accès retiré…) |
 | Emails | Envoyés vers Mailpit, une boîte locale |
 | Données | Espace de démo « Lumen Studio », entièrement fictif |
-
-La suite : mettre le prototype en ligne, brancher un vrai modèle et confronter les hypothèses à des recruteurs.
 
 ## Tester en local
 
