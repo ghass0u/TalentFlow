@@ -19,6 +19,7 @@ import { api, ApiError } from '@/lib/api';
 import { collabKeys, useInterview } from '@/lib/collaboration';
 import { formatBytes } from '@/lib/format';
 import { hasPermission, useMe } from '@/lib/session';
+import { CalendarSyncCard } from '@/components/collaboration/calendar-sync-card';
 
 function CancelDialog({ interview, open, onClose }: { interview: InterviewDto; open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -289,6 +290,7 @@ export default function InterviewPage() {
               </div>
             </dl>
           </Card>
+          {i.status === 'scheduled' && <CalendarSyncCard interviewId={i.id} meId={me?.user.id} />}
           {i.instructions && (
             <Card>
               <h2 className="mb-2 text-heading-sm font-semibold">Consignes</h2>

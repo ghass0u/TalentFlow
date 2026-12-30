@@ -7,6 +7,7 @@ import {
   INTERVIEW_KINDS,
   scheduleInterviewSchema,
   utcToZonedParts,
+  zonedTimeToUtc,
   type InterviewConflictDto,
   type InterviewDto,
   type InterviewKind,
@@ -18,6 +19,7 @@ import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
 import { api, ApiError } from '@/lib/api';
 import { collabKeys, formatInterviewSlot, timezoneOptions } from '@/lib/collaboration';
 import { useDebounced } from '@/lib/hooks';
+import { useBusy } from '@/lib/integrations';
 import { keys, useActiveMembers } from '@/lib/recruiting';
 import { useMe } from '@/lib/session';
 
@@ -100,6 +102,19 @@ export function InterviewDialog({
     enabled: open && Boolean(slot.date && slot.time && slot.participants),
     retry: false,
   });
+
+  // Disponibilités issues des agendas connectés (journée choisie, sans détail des événements).
+  const dayStart = slot.date ? zonedTimeToUtc(slot.date, '00:00', slot.timezone) : null;
+  const busy = useBusy(
+    open ? slot.participants.split(',').filter(Boolean) : [],
+    dayStart?.toISOString() ?? null,
+    dayStart ? new Date(dayStart.getTime() + 86_400_000).toISOString() : null,
+  );
+  const slotStart = slot.date && slot.time ? zonedTimeToUtc(slot.date, slot.time, slot.timezone) : null;
+  const slotEnd = slotStart ? new Date(slotStart.getTime() + Number(slot.duration) * 60_000) : null;
+  const overlaps = (b: { start: string; end: string }) =>
+    slotStart && slotEnd ? new Date(b.start) < slotEnd && new Date(b.end) > slotStart : false;
+  const connectedBusy = (busy.data ?? []).filter((b) => b.connected);
 
   const save = useMutation({
     mutationFn: () =>
@@ -218,6 +233,33 @@ export function InterviewDialog({
             </ul>
             <p className="mt-1">Vous pouvez tout de même enregistrer.</p>
           </Alert>
+        )}
+        {connectedBusy.length > 0 && (
+          <section aria-labelledby="availability-title" className="rounded-md border border-neutral-200 p-3 text-sm">
+            <h3 id="availability-title" className="font-medium text-neutral-950">
+              Disponibilités (agendas connectés)
+            </h3>
+            <ul className="mt-2 flex flex-col gap-1">
+              {connectedBusy.map((b) => {
+                const clash = b.busy.some(overlaps);
+                return (
+                  <li key={b.userId}>
+                    <span className={clash ? 'font-medium text-warning-800' : 'text-neutral-900'}>
+                      {b.name} : {clash ? 'occupé·e sur ce créneau' : 'libre sur ce créneau'}
+                    </span>
+                    {b.busy.length > 0 && (
+                      <span className="text-neutral-600">
+                        {' '}
+                        · occupé·e {b.busy.map((x) => formatInterviewSlot(x.start, x.end, timezone)).join(', ')}
+                      </span>
+                    )}
+                    {b.error && <span className="text-neutral-600"> · {b.error}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-1 text-xs text-neutral-600">Seules les plages occupées sont partagées, jamais le contenu des événements.</p>
+          </section>
         )}
         <TextAreaField
           label="Consignes pour les participants"

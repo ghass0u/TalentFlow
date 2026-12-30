@@ -32,12 +32,13 @@ const NAV: NavItem[] = [
 ];
 
 const SETTINGS_NAV: NavItem[] = [
-  { href: '/app/settings/organization', label: 'Organisation' },
+  { href: '/app/settings/organization', label: 'Organisation', permission: 'tenant.settings.read' },
   { href: '/app/settings/members', label: 'Membres', permission: 'members.read' },
   { href: '/app/settings/email-templates', label: 'Modèles d’email', permission: 'email_templates.manage' },
   { href: '/app/settings/automations', label: 'Automatisations', permission: 'automations.manage' },
   { href: '/app/settings/privacy', label: 'Données personnelles', permission: 'privacy.read' },
   { href: '/app/settings/ai', label: 'Copilot IA', permission: 'ai.audit.read' },
+  { href: '/app/settings/integrations', label: 'Intégrations', permission: 'integrations.calendar.manage' },
   { href: '/app/settings/audit', label: 'Journal d’audit', permission: 'audit.read' },
 ];
 
@@ -154,7 +155,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const visibleSettings = SETTINGS_NAV.filter((item) => !item.permission || me.permissions.includes(item.permission));
-  const canSeeSettings = me.permissions.includes('tenant.settings.read');
+  // Section visible dès qu'un réglage est accessible (ex. « Intégrations » pour l'Interviewer).
+  const canSeeSettings = visibleSettings.length > 0;
 
   return (
     <div className="flex min-h-screen">

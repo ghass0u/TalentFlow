@@ -14,6 +14,7 @@ import {
   type Page,
 } from '@talentflow/shared';
 import { JobTeamTab } from '@/components/collaboration/job-team';
+import { JobDistributionTab } from '@/components/recruiting/job-distribution';
 import { AiPipelineBar } from '@/components/copilot/pipeline-bar';
 import { AiMarkersContext, Kanban, type PipelineFilters } from '@/components/recruiting/kanban';
 import { ApplicationStatusBadge, JobStatusBadge, StageBadge } from '@/components/recruiting/status';
@@ -35,11 +36,12 @@ const MISSING_LABELS: Record<string, string> = {
   employmentType: 'type de contrat',
 };
 
-type Tab = 'pipeline' | 'list' | 'team' | 'details';
+type Tab = 'pipeline' | 'list' | 'team' | 'distribution' | 'details';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'pipeline', label: 'Pipeline' },
   { key: 'list', label: 'Liste' },
   { key: 'team', label: 'Équipe et évaluation' },
+  { key: 'distribution', label: 'Diffusion' },
   { key: 'details', label: 'Détails' },
 ];
 
@@ -429,6 +431,7 @@ export default function JobPage() {
       )}
       {tab === 'list' && <ApplicationsList job={j} filters={filters} statuses={url.lists.status} />}
       {tab === 'team' && <JobTeamTab job={j} />}
+      {tab === 'distribution' && <JobDistributionTab jobId={j.id} />}
       {tab === 'details' && <Details job={j} />}
     </>
   );

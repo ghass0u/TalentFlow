@@ -27,10 +27,13 @@ function EmailEvent({ event }: { event: ApplicationEventDto }) {
     <div className="rounded-md border border-neutral-200 bg-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-neutral-950">{c.subject}</span>
-        <Badge tone={c.status === 'sent' ? 'success' : c.status === 'failed' ? 'danger' : 'neutral'}>{COMMUNICATION_STATUS_LABELS[c.status]}</Badge>
+        <Badge tone={c.status === 'sent' || c.status === 'delivered' ? 'success' : c.status === 'failed' || c.status === 'bounced' ? 'danger' : 'neutral'}>{COMMUNICATION_STATUS_LABELS[c.status]}</Badge>
       </div>
       {c.recipient && <p className="text-xs text-neutral-600">À : {c.recipient}</p>}
       {c.status === 'failed' && <p className="mt-1 text-sm text-danger-700">Le fournisseur n’a pas pu délivrer ce message. Vérifiez l’adresse puis renvoyez-le.</p>}
+      {c.status === 'bounced' && (
+        <p className="mt-1 text-sm text-danger-700">Le serveur du destinataire a refusé le message. Vérifiez l’adresse avant de renvoyer.</p>
+      )}
       {c.status === 'queued' && <p className="mt-1 text-xs text-neutral-600">Envoi en cours, nouvel essai automatique en cas d’échec temporaire.</p>}
       <button type="button" className="mt-1 text-xs font-medium text-brand-700 hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {open ? 'Masquer le message' : 'Afficher le message'}

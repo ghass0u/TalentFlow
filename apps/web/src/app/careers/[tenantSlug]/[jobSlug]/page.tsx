@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import {
@@ -27,6 +27,7 @@ function ApplyForm({ job, tenantSlug, jobSlug }: { job: PublicJobDto; tenantSlug
   const [sent, setSent] = useState(false);
   const [cvError, setCvError] = useState<string[] | undefined>();
   const [showNotice, setShowNotice] = useState(false);
+  const channel = useSearchParams().get('canal')?.slice(0, 40) ?? null;
 
   const { formRef, errors, formError, submitting, handleSubmit } = useForm(
     publicApplicationSchema as z.ZodType<PublicApplicationInput>,
@@ -41,6 +42,8 @@ function ApplyForm({ job, tenantSlug, jobSlug }: { job: PublicJobDto; tenantSlug
         return;
       }
       const body = new FormData(form);
+      // Lien de diffusion suivi (?canal=linkedin…) : sert uniquement à renseigner la source.
+      if (channel) body.set('channel', channel);
       try {
         await api('POST', `/v1/public/careers/${tenantSlug}/jobs/${jobSlug}/applications`, body, {
           'idempotency-key': idempotencyKey.current,
