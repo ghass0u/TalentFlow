@@ -5,18 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '@/lib/demo-accounts';
 
 /**
  * Connexion rapide aux comptes de démo (créés par `pnpm db:seed`).
  * Affichée uniquement en développement ; utilise la connexion normale de l'API.
  */
-const DEMO_ACCOUNTS = [
-  { email: 'admin@demo.test', label: 'Admin', name: 'Sophie Bernard' },
-  { email: 'recruteur@demo.test', label: 'Recruteur', name: 'Karim Haddad' },
-  { email: 'manager@demo.test', label: 'Hiring Manager', name: 'Julie Moreau' },
-  { email: 'interviewer@demo.test', label: 'Interviewer', name: 'Thomas Petit' },
-];
-const DEMO_PASSWORD = 'demo-talentflow';
+
 
 export function DevLogin() {
   const router = useRouter();
